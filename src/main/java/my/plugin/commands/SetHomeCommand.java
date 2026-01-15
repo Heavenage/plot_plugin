@@ -8,6 +8,8 @@ import com.hypixel.hytale.server.core.command.system.CommandContext;
 import com.hypixel.hytale.server.core.command.system.basecommands.AbstractPlayerCommand;
 import com.hypixel.hytale.server.core.entity.UUIDComponent;
 import com.hypixel.hytale.server.core.entity.entities.Player;
+import com.hypixel.hytale.server.core.entity.entities.player.data.PlayerConfigData;
+import com.hypixel.hytale.server.core.entity.entities.player.data.PlayerRespawnPointData;
 import com.hypixel.hytale.server.core.inventory.ItemStack;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
@@ -44,6 +46,12 @@ public class SetHomeCommand extends AbstractPlayerCommand {
         HomeData homeData = new HomeData();
         homeData.MainHome = new HomeDesc((int)pos.x, (int)pos.y, (int)pos.z, worldName);
         HomeStorage.setHome(uuid.getUuid(), homeData);
+
+        PlayerConfigData playerConfigData = player.getPlayerConfigData();
+        PlayerRespawnPointData[] homeSpawnPoint = new PlayerRespawnPointData[]{
+                new PlayerRespawnPointData(pos.toVector3i(), pos.clone(), "home")
+        };
+        playerConfigData.getPerWorldData(worldName).setRespawnPoints(homeSpawnPoint);
 
         // Good looking Message
         var packetHandler = playerRef.getPacketHandler();

@@ -12,7 +12,9 @@
   ],
   "Website": "",
   "ServerVersion": "*",
-  "Dependencies": {},
+  "Dependencies": {
+    "Zoltus:TinyMessage": "*"
+  },
   "OptionalDependencies": {},
   "DisabledByDefault": false,
   "IncludesAssetPack": false,

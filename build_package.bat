@@ -1,2 +1,3 @@
-mvn clean package
-@pause
+@echo off
+call mvn clean package
+pause

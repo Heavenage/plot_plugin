@@ -13,7 +13,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class HomeStorage {
-    private static final Path HOME_FILE = Path.of("mods/HomePlugin/homes.json");
+    private static final Path HOME_FILE = Path.of("mods/my.plugin_HomePlugin/homes.json");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Map<UUID, HomeData> homes = new ConcurrentHashMap<>();
 

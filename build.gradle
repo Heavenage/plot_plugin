@@ -1,0 +1,75 @@
+plugins {
+    id 'java'
+}
+
+group = 'com.heavenage'
+version = '0.0.2'
+
+// Настройка jar сборки
+jar {
+    archiveBaseName = 'Profile'
+    archiveVersion = '0.0.2'
+    from sourceSets.main.output
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+repositories {
+    mavenCentral()
+    maven { url 'https://www.cursemaven.com' }
+}
+
+def libsFolder = 'F:/Projects/Hytale/libs'
+
+println "HytaleServer exists? " + file("F:/Games/HyTale/HytaleGame/install/release/package/game/latest/Server/HytaleServer.jar").exists()
+println "TinyMessage exists? " + file("$libsFolder/tinymessage-2.0.0.jar").exists()
+println "HyUI exists? " + file("$libsFolder/HyUI-0.4.4.jar").exists()
+
+dependencies {
+    implementation files("F:/Games/HyTale/HytaleGame/install/release/package/game/latest/Server/HytaleServer.jar")
+    implementation files("$libsFolder/tinymessage-2.0.0.jar")
+    implementation files("$libsFolder/HyUI-0.4.5.jar")
+}
+
+
+// ==== Сразу установка в папку сервера ====
+// Установка директории ресурсов
+sourceSets {
+    main {
+        java {
+            srcDirs = ['src/main/java']
+        }
+        resources {
+            srcDirs = ['src/main/resources']
+        }
+    }
+}
+// Путь к папке сервера, куда нужно копировать JAR
+def serverModsDir = file('F:/Projects/Hytale/test_server/mods')
+// После сборки JAR копируем его в папку сервера
+tasks.named('build') {
+    doLast {
+        def jarFile = tasks.named('jar').get().archiveFile.get().asFile
+        println "Copying ${jarFile.name} to server mods folder..."
+
+        // 1️⃣ удалить старый JAR с тем же именем, если он есть
+        def targetFile = new File(serverModsDir, jarFile.name)
+        if (targetFile.exists()) {
+            println "Deleting old JAR: ${targetFile.name}"
+            targetFile.delete()
+        }
+
+        // 2️⃣ копирование нового JAR
+        copy {
+            from jarFile
+            into serverModsDir
+            rename { jarFile.name }  // хотя здесь rename не обязателен, можно убрать
+        }
+
+        println "Done"
+    }
+}

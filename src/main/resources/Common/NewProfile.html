@@ -1,0 +1,98 @@
+<div class="page-overlay">
+    <div class="container" data-hyui-title="Profile" style="anchor-height: 800; anchor-width: 800;">
+        <div class="container-contents" style="layout: full;">
+
+            <div style="layout:top; flex-width: 1; anchor:16;">
+                <!-- Title -->
+                <div style="text-align: center; anchor-bottom: 16;">
+                    <label id="locNewGameProfile" style="font-size: 18; font-weight: bold;">
+                        Создание нового игрового профиля
+                    </label>
+                </div>
+
+                <!-- Выбор режима -->
+                <div id="HardcoreSelect" style="layout: top;">
+                    <div style="anchor-top:6; layout: top;">
+                        <label style="font-size: 15; anchor-bottom: 4; color:#95c4ff;">
+                            Standard Mode
+                        </label>
+                        <label style="font-size: 15; anchor-bottom: 4; color:#95c4ff;">
+                            - умеренная скорость развития
+                        </label>
+                        <label style="font-size: 15; anchor-bottom: 4; color:#95c4ff;">
+                            - при смерти теряете только ресурсы
+                        </label>
+                        <label style="font-size: 15; color:#95c4ff;">
+                            Hardcore Mode:
+                        </label>
+                        <label style="font-size: 15; anchor-bottom: 4; color:#95c4ff;">
+                            - более быстрое развитие
+                        </label>
+                        <label style="font-size: 15; anchor-bottom: 4; color:#95c4ff;">
+                            - при смерти теряете все ресурсы и предметы
+                        </label>
+                    </div>
+                    <div style="layout:left;">
+                        <label id="HardcoreCheckbox">
+                            Включить Hardcode Mode:
+                        </label>
+                        <input type="checkbox" id="hardcoreToggle" style="anchor-left: 6;"/>
+                    </div>
+                </div>
+
+                <!-- Members -->
+                <div style="layout: top; anchor-top: 32; background-color:#0c1722; anchor-height: 380;">
+                    <div style="anchor:16; layout: top;">
+                        <!-- Members Title -->
+                        <div style="layout: top; text-align: center; anchor-bottom: 16;">
+                            <label style="font-size: 14; font-weight: bold;">
+                                Участники
+                            </label>
+                        </div>
+                        <!-- Добавление -->
+                        <div style="layout: top;">
+                            <label>
+                                Введите никнеймы игроков для добавления в участники профиля
+                            </label>
+                            <label style="color:#95c4ff;">
+                                - Лимит 4 игрока, включая вас
+                            </label>
+                            <label style="color:#95c4ff;">
+                                - Участники имеют общий личный остров
+                            </label>
+                            <label style="color:#95c4ff;">
+                                - Общий банк
+                            </label>
+                            <div style="layout-mode:left; anchor-top: 16; anchor-height: 32;">
+                                <input type="text" id="addMemberField" style="anchor-width: 460;"/>
+                                <button id="addMemberBtn" style="anchor-left: 16;">
+                                    Добавить игрока
+                                </button>
+                            </div>
+                        </div>
+                        <!-- Список -->
+                        <div id="membersList" style="layout: top; anchor-top: 16; anchor-left:16; anchor-height: 200;">
+                            <label style="anchor-bottom: 12; font-weight: bold;">
+                                Список участников:
+                            </label>
+                            <div style="layout: left; anchor-bottom: 10;">
+                                <label style="color: #10ffc0" id="profileOwnerName">Qiyas</label>
+                            </div>
+<!--                            <div style="layout: left; anchor-bottom: 10;">-->
+<!--                                <button id="deleteMemberBtn" style="anchor-right: 16;">-->
+<!--                                    Удалить-->
+<!--                                </button>-->
+<!--                                <label>Qiyassasdasd</label>-->
+<!--                            </div>-->
+                    </div>
+                </div>
+
+
+                <button id="createProfileBtn" style="flex-weight: 1; anchor-top: 32; anchor-height: 48;">
+                    Создать профиль
+                </button>
+            </div>
+
+        </div>
+    </div>
+</div>

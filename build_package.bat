@@ -1,4 +1,4 @@
-call mvn clean package
+call mvn clean package -X
 
 set "SCRIPT_DIR=%~dp0"
 

@@ -1,7 +1,7 @@
 {
-  "Group": "my.plugin",
-  "Name": "HomePlugin",
-  "Version": "0.0.1",
+  "Group": "com.heavenage",
+  "Name": "Profile",
+  "Version": "0.0.2",
   "Description": "Description of your plugin",
   "Authors": [
     {
@@ -17,6 +17,6 @@
   },
   "OptionalDependencies": {},
   "DisabledByDefault": false,
-  "IncludesAssetPack": false,
-  "Main": "my.plugin.HomePlugin"
+  "IncludesAssetPack": true,
+  "Main": "com.heavenage.profile.Main"
 }

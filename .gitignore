@@ -3,6 +3,9 @@ target/
 !**/src/main/**/target/
 !**/src/test/**/target/
 
+# Builds
+*.jar
+
 ### IntelliJ IDEA ###
 .idea
 .idea/modules.xml
@@ -37,3 +40,8 @@ build/
 
 ### Mac OS ###
 .DS_Store
+
+# Gradle
+.gradle/
+!gradle/wrapper/gradle-wrapper.jar
+gradle-app.setting

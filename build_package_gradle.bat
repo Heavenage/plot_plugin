@@ -1,2 +1,2 @@
 call gradlew.bat build --info
-#pause
+@pause;

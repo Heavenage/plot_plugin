@@ -2,14 +2,43 @@ plugins {
     id 'java'
 }
 
-group = 'com.heavenage'
-version = '0.0.2'
+def serverModsDir = project.findProperty("build.param.serverModsDir")?.toString()
+if (serverModsDir == null || serverModsDir.isEmpty()) {
+    throw new GradleException("serverModsDir is not defined")
+}
+
+def libsDir = project.findProperty("build.param.libsDir")?.toString()
+if (libsDir == null || libsDir.isEmpty()) {
+    throw new GradleException("libsDir is not defined")
+}
+
+def hytaleJar = project.findProperty("build.param.hytaleServerJarPath")?.toString()
+if (hytaleJar == null || hytaleJar.isEmpty()) {
+    throw new GradleException("hytaleServerJarPath is not defined")
+}
+
+def pluginGroup = project.findProperty("plugin.group").toString()
+def pluginName = project.findProperty("plugin.name").toString()
+def pluginVersion = project.findProperty("plugin.version").toString()
+
+group = pluginGroup
+version = pluginVersion
 
 // Настройка jar сборки
 jar {
-    archiveBaseName = 'Profile'
-    archiveVersion = '0.0.2'
+    archiveBaseName.set(pluginName)
+    archiveVersion.set(pluginVersion)
     from sourceSets.main.output
+}
+
+processResources {
+    filesMatching('**/manifest.json') {
+        expand(
+            "plugin_group": pluginGroup,
+            "plugin_name": pluginName,
+            "plugin_version": pluginVersion
+        )
+    }
 }
 
 java {
@@ -21,18 +50,15 @@ java {
 repositories {
     mavenCentral()
     maven { url 'https://www.cursemaven.com' }
+    maven { url "https://maven.minecraftforge.net" }
+    maven { url "https://maven.parchmentmc.org" }
 }
 
-def libsFolder = 'F:/Projects/Hytale/libs'
-
-println "HytaleServer exists? " + file("F:/Games/HyTale/HytaleGame/install/release/package/game/latest/Server/HytaleServer.jar").exists()
-println "TinyMessage exists? " + file("$libsFolder/tinymessage-2.0.0.jar").exists()
-println "HyUI exists? " + file("$libsFolder/HyUI-0.4.4.jar").exists()
-
 dependencies {
-    implementation files("F:/Games/HyTale/HytaleGame/install/release/package/game/latest/Server/HytaleServer.jar")
-    implementation files("$libsFolder/tinymessage-2.0.0.jar")
-    implementation files("$libsFolder/HyUI-0.4.5.jar")
+    implementation files(hytaleJar)
+    implementation files("${libsDir}/DatabaseApi-0.0.1.jar")
+    implementation files("${libsDir}/tinymessage-2.0.0.jar")
+    implementation "curse.maven:hyui-1431415:7516306" // HyUI-0.5.2-all.jar
 }
 
 
@@ -48,28 +74,24 @@ sourceSets {
         }
     }
 }
-// Путь к папке сервера, куда нужно копировать JAR
-def serverModsDir = file('F:/Projects/Hytale/test_server/mods')
-// После сборки JAR копируем его в папку сервера
+// После сборки JAR копируем его
 tasks.named('build') {
     doLast {
         def jarFile = tasks.named('jar').get().archiveFile.get().asFile
         println "Copying ${jarFile.name} to server mods folder..."
 
-        // 1️⃣ удалить старый JAR с тем же именем, если он есть
-        def targetFile = new File(serverModsDir, jarFile.name)
-        if (targetFile.exists()) {
-            println "Deleting old JAR: ${targetFile.name}"
-            targetFile.delete()
+        // копирование нового JAR в сервер mods
+        copy {
+            from jarFile
+            into libsDir
+            rename { jarFile.name }
         }
 
-        // 2️⃣ копирование нового JAR
+        // копирование нового JAR в libs
         copy {
             from jarFile
             into serverModsDir
-            rename { jarFile.name }  // хотя здесь rename не обязателен, можно убрать
+            rename { jarFile.name }
         }
-
-        println "Done"
     }
 }

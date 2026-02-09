@@ -1,5 +1,8 @@
 package com.heavenage.profile.commands;
 
+import com.heavenage.profile.managers.IslandManager;
+import com.heavenage.profile.managers.LazyManager;
+import com.heavenage.profile.providers.IslandWorldGenProvider;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.math.vector.Vector3d;
@@ -18,9 +21,11 @@ import org.jspecify.annotations.NonNull;
 import java.util.concurrent.CompletableFuture;
 
 public class IslandCmd extends AbstractAsyncCommand {
+    private final LazyManager<IslandManager> manager;
 
-    public IslandCmd(@NonNullDecl String name, @NonNullDecl String description) {
+    public IslandCmd(@NonNullDecl String name, @NonNullDecl String description, LazyManager<IslandManager> manager) {
         super(name, description);
+        this.manager = manager;
     }
 
     @Override
@@ -36,9 +41,9 @@ public class IslandCmd extends AbstractAsyncCommand {
             PlayerRef playerRef = store.getComponent(ref, PlayerRef.getComponentType());
             var playerUuid = playerRef.getUuid().toString();
             // -- PLAYER TELEPORTING -- //
-            World targetWorld = Universe.get().getWorld(playerUuid);
+            World targetWorld = Universe.get().getWorld(IslandWorldGenProvider.ID);
             Teleport teleport = Teleport.createForPlayer(targetWorld,
-                    new Vector3d(0 ,51, 0), // Target position
+                    new Vector3d(0 ,65, 0), // Target position
                     new Vector3f(0, 0, 0)  // Target rotation (pitch, yaw, roll)
             );
             store.addComponent(ref, Teleport.getComponentType(), teleport);

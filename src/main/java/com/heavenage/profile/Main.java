@@ -1,9 +1,13 @@
 package com.heavenage.profile;
 
-import com.heavenage.profile.commands.CreateIsland;
 import com.heavenage.profile.commands.IslandCmd;
-import com.heavenage.profile.providers.UserIslandWorldGenProvider;
+import com.heavenage.profile.events.UnloadIslandOnLeaveEvent;
+import com.heavenage.profile.managers.IslandManager;
+import com.heavenage.profile.managers.LazyManager;
+import com.heavenage.profile.providers.IslandWorldGenProvider;
+import com.heavenage.profile.registries.LazyIslandManagerRegistry;
 import com.hypixel.hytale.codec.lookup.Priority;
+import com.hypixel.hytale.server.core.event.events.player.*;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
 import com.hypixel.hytale.server.core.universe.world.worldgen.provider.IWorldGenProvider;
@@ -11,31 +15,49 @@ import com.hypixel.hytale.server.core.universe.world.worldgen.provider.IWorldGen
 import javax.annotation.Nonnull;
 
 public class Main extends JavaPlugin {
-//    public static Config<HomeConfig> CONFIG;
+    private LazyManager<IslandManager> manager = new LazyManager<>();
 
     public Main(@Nonnull JavaPluginInit init) {
         super(init);
-//        CONFIG = withConfig("Home", HomeConfig.CODEC);
     }
 
     @Override
     protected void setup() {
+
+        LazyIslandManagerRegistry.setInstance(manager);
+
+        // Register island worldgen provider
         IWorldGenProvider.CODEC.register(
                 Priority.DEFAULT,
-                UserIslandWorldGenProvider.ID,
-                UserIslandWorldGenProvider.class,
-                UserIslandWorldGenProvider.CODEC
+                IslandWorldGenProvider.ID,
+                IslandWorldGenProvider.class,
+                IslandWorldGenProvider.CODEC
         );
-//        HomeStorage.load();
-//        CONFIG.save();
+
+        getLogger().atFinest().log(IslandWorldGenProvider.ID + " world generation registered. ");
 
         // Commands
-        this.getCommandRegistry().registerCommand(new CreateIsland("createisland", ""));
-        this.getCommandRegistry().registerCommand(new IslandCmd("island", ""));
-
+        this.getCommandRegistry().registerCommand(new IslandCmd("island", "", manager));
 
         // Events
-//        this.getEventRegistry().registerGlobal(PlayerReadyEvent.class, SetPlayerPermsEvent::onPlayerReady);
+//        this.getEventRegistry().registerGlobal(PlayerConnectEvent.class,
+//                event -> CreateIslandOnJoinEvent.onPlayerConnect(event, manager)
+//        );
+//
+        this.getEventRegistry().registerGlobal(PlayerDisconnectEvent.class,
+                event -> UnloadIslandOnLeaveEvent.onPlayerDisconnect(event, manager)
+        );
+    }
+
+    @Override
+    protected void start() {
+        IslandManager.initializeIslandWorldGen().whenComplete((world, throwable) -> {
+            if (throwable != null) {
+                getLogger().atWarning().log("Island init failed: " + throwable.getMessage());
+                return;
+            }
+            manager.init(new IslandManager(world));
+        });
     }
 
     @Override

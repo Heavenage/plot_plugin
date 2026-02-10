@@ -1,6 +1,7 @@
 package com.heavenage.profile;
 
 import com.heavenage.profile.commands.IslandCmd;
+import com.heavenage.profile.events.AssignIslandOnJoinEvent;
 import com.heavenage.profile.events.UnloadIslandOnLeaveEvent;
 import com.heavenage.profile.managers.IslandManager;
 import com.heavenage.profile.managers.LazyManager;
@@ -10,6 +11,7 @@ import com.hypixel.hytale.codec.lookup.Priority;
 import com.hypixel.hytale.server.core.event.events.player.*;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
+import com.hypixel.hytale.server.core.universe.world.events.ChunkPreLoadProcessEvent;
 import com.hypixel.hytale.server.core.universe.world.worldgen.provider.IWorldGenProvider;
 
 import javax.annotation.Nonnull;
@@ -40,10 +42,10 @@ public class Main extends JavaPlugin {
         this.getCommandRegistry().registerCommand(new IslandCmd("island", "", manager));
 
         // Events
-//        this.getEventRegistry().registerGlobal(PlayerConnectEvent.class,
-//                event -> CreateIslandOnJoinEvent.onPlayerConnect(event, manager)
-//        );
-//
+        this.getEventRegistry().registerGlobal(PlayerConnectEvent.class,
+                event -> AssignIslandOnJoinEvent.onPlayerSetup(event, manager)
+        );
+
         this.getEventRegistry().registerGlobal(PlayerDisconnectEvent.class,
                 event -> UnloadIslandOnLeaveEvent.onPlayerDisconnect(event, manager)
         );

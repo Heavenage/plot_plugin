@@ -1,6 +1,7 @@
 package com.heavenage.profile.managers;
 
 import com.heavenage.profile.models.ChunkCachePart;
+import com.heavenage.profile.models.IslandSlot;
 import com.heavenage.profile.providers.IslandWorldGenProvider;
 import com.hypixel.hytale.codec.builder.BuilderCodec;
 import com.hypixel.hytale.component.Holder;
@@ -15,21 +16,20 @@ import com.hypixel.hytale.server.core.modules.entity.player.ChunkTracker;
 import com.hypixel.hytale.server.core.prefab.PrefabStore;
 import com.hypixel.hytale.server.core.prefab.selection.mask.BlockMask;
 import com.hypixel.hytale.server.core.prefab.selection.standard.BlockSelection;
-import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.WorldConfig;
 import com.hypixel.hytale.server.core.universe.world.chunk.WorldChunk;
 import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
-import com.hypixel.hytale.server.core.universe.world.storage.IChunkLoader;
 import com.hypixel.hytale.server.core.universe.world.storage.IChunkSaver;
 import com.hypixel.hytale.server.core.universe.world.storage.provider.DefaultChunkStorageProvider;
 import com.hypixel.hytale.server.core.universe.world.storage.provider.IChunkStorageProvider;
 import com.hypixel.hytale.server.core.universe.world.worldgen.*;
 import com.hypixel.hytale.server.core.universe.world.worldgen.provider.IWorldGenProvider;
 import com.hypixel.hytale.server.core.util.PrefabUtil;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -44,38 +44,45 @@ public class IslandManager {
     private static final String ASSET_NAME = "Dungeon/Cursed_Crypt/Entrance/Crypt/Crypt_Entrance_001.prefab.json";
     private static final Integer ASSET_HEIGHT = 64;
     private static final Integer CHUNK_OFFSET = 32 * 8;
-    private static final Integer MAX_ROW_COUNT = 4;
 
     private static final Integer ISLAND_CHUNK_SIZE = 2;
 
     private static final HytaleLogger logger = HytaleLogger.getLogger();
+    private static final Logger log = LoggerFactory.getLogger(IslandManager.class);
 
-    private Map<UUID, Integer> offsetMap = new ConcurrentHashMap<>();
-//    private Map<UUID, GeneratedChunk> islandStateMap = new ConcurrentHashMap<>();
-    private Map<UUID, List<ChunkCachePart>> islandStateMap = new ConcurrentHashMap<>();
+    private final Map<UUID, List<ChunkCachePart>> islandStateMap = new ConcurrentHashMap<>();
     private final Map<Long, UUID> chunkToPlayer = new ConcurrentHashMap<>();
 
-    private int lastId;
-    private int lastRowId; // для генерации сетки размещения
-    private int lastColumnId;
+    private final IslandObjectPool islandObjectPool = new IslandObjectPool(10);
+    private final Map<UUID, IslandSlot> playerToSlot = new ConcurrentHashMap<>();
+
     private final World islandWorld;
 
     public IslandManager(World islandWorld) {
         this.islandWorld = islandWorld;
-        this.lastId = 0;
-        this.lastRowId = 0;
-        this.lastColumnId = 0;
     }
 
     public UUID getPlayerForChunk(int chunkX, int chunkZ) {
         return chunkToPlayer.get(ChunkUtil.indexChunk(chunkX, chunkZ));
     }
 
+    public IslandSlot getPlayerSlot(UUID playerUuid){
+        return playerToSlot.get(playerUuid);
+    }
+
     public ChunkCachePart getCachedChunk(UUID playerUuid, int chunkX, int chunkZ) {
+        IslandSlot slot = playerToSlot.get(playerUuid);
+
+        if (slot == null) return null;
+
+        // Преобразуем абсолютные координаты в относительные
+        int relX = chunkX - slot.getChunkX();
+        int relZ = chunkZ - slot.getChunkZ();
+
         List<ChunkCachePart> parts = islandStateMap.get(playerUuid);
         if (parts != null) {
             for (ChunkCachePart part : parts) {
-                if (part.chunkX == chunkX && part.chunkZ == chunkZ) {
+                if (part.chunkX == relX && part.chunkZ == relZ) {
                     return part;
                 }
             }
@@ -83,100 +90,237 @@ public class IslandManager {
         return null;
     }
 
+    public IslandSlot allocateSlot(UUID playerUuid) {
+        IslandSlot slot = islandObjectPool.acquire();
+        slot.setOwner(playerUuid);
+        playerToSlot.put(playerUuid, slot);
+
+        registerSlot(playerUuid, slot);
+
+        return slot;
+    }
+
+    public void releaseSlot(UUID playerUuid) {
+        IslandSlot slot = playerToSlot.remove(playerUuid);
+        if (slot != null) {
+            for (int dx = -ISLAND_CHUNK_SIZE; dx <= ISLAND_CHUNK_SIZE; dx++) {
+                for (int dz = -ISLAND_CHUNK_SIZE; dz <= ISLAND_CHUNK_SIZE; dz++) {
+                    int absX = slot.getChunkX() + dx;
+                    int absZ = slot.getChunkZ() + dz;
+                    long chunkIndex = ChunkUtil.indexChunk(absX, absZ);
+                    chunkToPlayer.remove(chunkIndex);
+                }
+            }
+
+            slot.setOwner(null);
+            islandObjectPool.release(slot);
+            playerToSlot.remove(playerUuid);
+        }
+    }
+
+    public void registerSlot(UUID playerUuid, IslandSlot slot) {
+        // Регистрируем все чанки слота
+        for (int dx = -ISLAND_CHUNK_SIZE; dx <= ISLAND_CHUNK_SIZE; dx++) {
+            for (int dz = -ISLAND_CHUNK_SIZE; dz <= ISLAND_CHUNK_SIZE; dz++) {
+                int absX = slot.getChunkX() + dx;
+                int absZ = slot.getChunkZ() + dz;
+                long chunkIndex = ChunkUtil.indexChunk(absX, absZ);
+                chunkToPlayer.put(chunkIndex, playerUuid);
+            }
+        }
+    }
+
     public void registerPlayerIsland(UUID playerUuid, List<ChunkCachePart> parts) {
+        IslandSlot slot = playerToSlot.get(playerUuid);
+        if (slot == null) return;
+
         for (ChunkCachePart part : parts) {
-            long chunkIndex = ChunkUtil.indexChunk(part.chunkX, part.chunkZ);
+            // Преобразуем относительные координаты в абсолютные
+            int absX = slot.getChunkX() + part.chunkX;
+            int absZ = slot.getChunkZ() + part.chunkZ;
+            long chunkIndex = ChunkUtil.indexChunk(absX, absZ);
             chunkToPlayer.put(chunkIndex, playerUuid);
         }
+
+        logger.atWarning().log("[ISLAND MANAGER] Player " + playerUuid + " island was registered!");
     }
 
     public boolean isCacheForPlayerExists(UUID playerUuid){
         return islandStateMap.containsKey(playerUuid) && !islandStateMap.get(playerUuid).isEmpty();
     }
 
-
-    public void createIsland(UUID playerUuid){
-        // -- OFFSET MAP FILLING -- // TODO: change it later
-        if (offsetMap.containsKey(playerUuid)) return;
-
-        offsetMap.put(playerUuid, lastId);
-
-        // -- ASSET GETTING -- //
-        Path foundPath = PrefabStore.get().findAssetPrefabPath(ASSET_NAME);
-        if (foundPath == null) return;
-        BlockSelection selection = PrefabStore.get().getPrefab(foundPath);
-
-        // -- ASSET PASTING -- //
-        islandWorld.execute(() -> {
-//            var position = new Vector3i(1 + (lastColumnId * CHUNK_OFFSET), ASSET_HEIGHT, 1 + (lastRowId * CHUNK_OFFSET)); // TODO: uncomment later
-            var position = new Vector3i(1 + (0 * CHUNK_OFFSET), ASSET_HEIGHT, 1 + (0 * CHUNK_OFFSET));
-//            var position = new Vector3i(0, 50, 0);
-            var x = position.x;
-            var y = position.y;
-            var z = position.z;
-
-            Vector3i selMin = selection.getSelectionMin();
-            Vector3i selMax = selection.getSelectionMax();
-            int origPosX = (selMin.x + selMax.x) / 2;
-            int origPosY = selMin.y;
-            int origPosZ = (selMin.z + selMax.z) / 2;
-            int offsetX = x - origPosX;
-            int offsetY = y - origPosY;
-            int offsetZ = z - origPosZ;
-
-            Vector3i pasteMin = new Vector3i(selMin.x + offsetX, selMin.y + offsetY, selMin.z + offsetZ);
-            Vector3i pasteMax = new Vector3i(selMax.x + offsetX, selMax.y + offsetY, selMax.z + offsetZ);
-
-            BlockSelection selectionToPlace = selection;
-            selectionToPlace.setPosition(x, y, z);
-
-            int prefabId = PrefabUtil.getNextPrefabId();
-            selectionToPlace.setPrefabId(prefabId);
-
-            BlockSelection before = selectionToPlace.place(null, islandWorld, Vector3i.ZERO, (BlockMask)null);
-            before.setSelectionArea(pasteMin, pasteMax);
-            selectionToPlace.setPrefabId(-1);
-            selectionToPlace.setPosition(0, 0, 0);
-            lastId += 1;
-            lastColumnId += 1;
-            if (lastId % MAX_ROW_COUNT == 0) {
-                lastRowId += 1;
-                lastColumnId = 0;
-            }
-        });
+    public boolean isUserHaveAllocatedIsland(UUID playerUuid){
+        return playerToSlot.getOrDefault(playerUuid, null) != null;
     }
 
-    public void unloadIsland(UUID playerUuid, Vector3i islandPosition){
+    /// Создание острова по умолчанию
+    public void createIsland(UUID playerUuid, IslandSlot slot){
+        // -- OFFSET MAP FILLING -- //
+        if (isCacheForPlayerExists(playerUuid) && playerToSlot.getOrDefault(playerUuid, null) != null) return;
+
+//        IslandSlot slot = islandObjectPool.acquire();
+//        slot.setOwner(playerUuid);
+//        playerToSlot.put(playerUuid, slot);
+        HytaleLogger.getLogger().atWarning().log(String.format("[ISLAND MANAGER] Island aquired from pool on (%d, %d)", slot.getChunkX(), slot.getChunkZ()));
+
+        return;
+//        // -- ASSET GETTING -- //
+//        Path foundPath = PrefabStore.get().findAssetPrefabPath(ASSET_NAME);
+//        if (foundPath == null) return;
+//        BlockSelection selection = PrefabStore.get().getPrefab(foundPath);
+//
+//        // -- ASSET PASTING -- //
+//        islandWorld.execute(() -> {
+//            Vector3i position = new Vector3i(
+//                    slot.getChunkX() * 32,  // chunkX → blockX
+//                    ASSET_HEIGHT,
+//                    slot.getChunkZ() * 32   // chunkZ → blockZ
+//            );
+////            var position = new Vector3i(1 + (lastColumnId * CHUNK_OFFSET), ASSET_HEIGHT, 1 + (lastRowId * CHUNK_OFFSET)); // TODO: uncomment later
+////            var position = new Vector3i(1 + (0 * CHUNK_OFFSET), ASSET_HEIGHT, 1 + (0 * CHUNK_OFFSET));
+//            var x = position.x;
+//            var y = position.y;
+//            var z = position.z;
+//
+//            Vector3i selMin = selection.getSelectionMin();
+//            Vector3i selMax = selection.getSelectionMax();
+//            int origPosX = (selMin.x + selMax.x) / 2;
+//            int origPosY = selMin.y;
+//            int origPosZ = (selMin.z + selMax.z) / 2;
+//            int offsetX = x - origPosX;
+//            int offsetY = y - origPosY;
+//            int offsetZ = z - origPosZ;
+//
+//            Vector3i pasteMin = new Vector3i(selMin.x + offsetX, selMin.y + offsetY, selMin.z + offsetZ);
+//            Vector3i pasteMax = new Vector3i(selMax.x + offsetX, selMax.y + offsetY, selMax.z + offsetZ);
+//
+//            BlockSelection selectionToPlace = selection;
+//
+//            selectionToPlace.setPosition(x, y, z);
+//
+//            int prefabId = PrefabUtil.getNextPrefabId();
+//            selectionToPlace.setPrefabId(prefabId);
+//
+//            BlockSelection before = selectionToPlace.place(null, islandWorld, Vector3i.ZERO, (BlockMask)null);
+//            before.setSelectionArea(pasteMin, pasteMax);
+//            selectionToPlace.setPrefabId(-1);
+//            selectionToPlace.setPosition(0, 0, 0);
+//        });
+    }
+
+    /// Выгрузка существующего острова в память
+    public void unloadIsland(UUID playerUuid, IslandSlot slot){
+//        IslandSlot slot = playerToSlot.getOrDefault(playerUuid, allocateSlot(playerUuid));
+//        if (slot == null) return;
+        if (slot == null) return;
+
         CompletableFuture.runAsync(() -> {
-            long startIndexChunk = ChunkUtil.indexChunkFromBlock(islandPosition.x, islandPosition.z);
-            var xChunk = ChunkUtil.xOfChunkIndex(startIndexChunk);
-            var zChunk = ChunkUtil.zOfChunkIndex(startIndexChunk);
-//            var playerRef = Universe.get().getPlayer(playerUuid);
+            List<ChunkCachePart> parts = new ArrayList<>();
 
-            for (int x = (xChunk - ISLAND_CHUNK_SIZE); x <= (xChunk + ISLAND_CHUNK_SIZE); x++){
-                for (int z = (zChunk - ISLAND_CHUNK_SIZE); z <= (zChunk + ISLAND_CHUNK_SIZE); z++){
-                    int finalZ = z;
-                    int finalX = x;
+            // Проходим по всем чанкам слота
+            for (int dx = -ISLAND_CHUNK_SIZE; dx <= ISLAND_CHUNK_SIZE; dx++) {
+                for (int dz = -ISLAND_CHUNK_SIZE; dz <= ISLAND_CHUNK_SIZE; dz++) {
+                    // dx, dz - относительные координаты острова
+                    // slot.getChunkX(), slot.getChunkZ() - абсолютные центральные координаты слота
+                    // chunkX, chunkZ - абсолютные координаты острова
 
-                    var chunk = getChunkColumnForCache(x, z);
-                    synchronized (islandStateMap){
-                        if (!islandStateMap.containsKey(playerUuid))
-                            islandStateMap.put(playerUuid, new ArrayList<>());
-                        var cache = new ChunkCachePart();
-                        cache.generatedChunk = chunk;
-                        cache.chunkX = finalX;
-                        cache.chunkZ = finalZ;
-                        islandStateMap.get(playerUuid).add(cache);
-                    }
+                    int chunkX = slot.getChunkX() + dx;
+                    int chunkZ = slot.getChunkZ() + dz;
+                    HytaleLogger.getLogger().atWarning().log(String.format("[ISLAND MANAGER] Slot chunks (%d, %d) ", slot.getChunkX(), slot.getChunkZ()));
 
-                    clearChunk(x, z);
-                    refreshPlayerOnChunk(x, z);
+                    GeneratedChunk chunk = getChunkColumnForCache(chunkX, chunkZ);
+                    ChunkCachePart part = new ChunkCachePart();
+                    part.generatedChunk = chunk;
+                    // Сохраняем ОТНОСИТЕЛЬНЫЕ координаты!
+                    part.chunkX = dx;
+                    part.chunkZ = dz;
+                    parts.add(part);
+
+                    clearChunk(chunkX, chunkZ);
+                    refreshPlayerOnChunk(chunkX, chunkZ);
+                    HytaleLogger.getLogger().atWarning().log(String.format("[ISLAND MANAGER] Part (%d, %d) was cached! Absolute (%d, %d)", dx, dz, chunkX, chunkZ));
                 }
             }
-            registerPlayerIsland(playerUuid, islandStateMap.get(playerUuid));
-            logger.atWarning().log("[ISLAND MANAGER] Player " + playerUuid + " island was registered!");
-//            refreshClientChunks(playerRef);
+
+            synchronized (islandStateMap) {
+                for (var part : parts){
+                    HytaleLogger.getLogger().atWarning().log(String.format("[ISLAND MANAGER] Part put into islandStateMap: %d, %d", part.chunkX, part.chunkZ));
+                }
+                islandStateMap.put(playerUuid, parts);
+            }
+
+//            registerPlayerIsland(playerUuid, parts);
+
+
+            releaseSlot(playerUuid);
+            // Освобождаем слот
+//            slot.setOwner(null);
+//            islandObjectPool.release(slot);
+//            playerToSlot.remove(playerUuid);
+
         }, islandWorld);
+    }
+
+    /// Инициализирует мир островов
+    public static CompletableFuture<World> initializeIslandWorldGen(){
+        var world = Universe.get().getWorld(WORLD_ID);
+        if (world != null) return CompletableFuture.completedFuture(world);
+
+        WorldConfig worldConfig = new WorldConfig();
+
+        BuilderCodec<? extends IWorldGenProvider> worldGenProviderCodec = (BuilderCodec) IWorldGenProvider.CODEC.getCodecFor(WORLD_ID);
+        IWorldGenProvider worldGenProvider = (IWorldGenProvider) worldGenProviderCodec.getDefaultValue();
+        worldConfig.setWorldGenProvider(worldGenProvider);
+
+        BuilderCodec<? extends IChunkStorageProvider> chunkStorageProviderCodec = (BuilderCodec) IChunkStorageProvider.CODEC.getCodecFor(DefaultChunkStorageProvider.ID);
+        IChunkStorageProvider chunkStorageProvider = (IChunkStorageProvider) chunkStorageProviderCodec.getDefaultValue();
+        worldConfig.setChunkStorageProvider(chunkStorageProvider);
+
+        worldConfig.setCanSaveChunks(false);
+        worldConfig.setCanUnloadChunks(true);
+        // TODO: ограничить кол-во чанков для прогрузки
+
+        // Fixed gametime
+        worldConfig.setGameTime(Instant.ofEpochMilli(17 * 1000));
+        worldConfig.setGameTimePaused(true);
+
+        worldConfig.setSavingConfig(true);
+        worldConfig.markChanged();
+
+        var path = Constants.UNIVERSE_PATH.resolve("worlds").resolve(WORLD_ID);
+        return Universe.get().makeWorld(WORLD_ID, path, worldConfig);
+    }
+
+    /// Очищает чанк
+    private void clearChunk(int chunkX, int chunkZ){
+        try {
+            ChunkStore chunkStore = islandWorld.getChunkStore();
+            IChunkSaver saver = chunkStore.getSaver();
+            if (saver == null)
+                return;
+            long chunkIndex = ChunkUtil.indexChunk(chunkX, chunkZ);
+            try {
+                chunkStore.remove(chunkStore.getChunkReference(chunkIndex), RemoveReason.UNLOAD);
+            } catch (Exception exception) {}
+            saver.removeHolder(chunkX, chunkZ).join();
+            saver.flush();
+        } catch (Exception e) {
+            System.out.println("Error clearing chunk " + chunkX + "," + chunkZ + ": " + e.getMessage());
+        }
+    }
+
+    /// Обновляет информацию о чанке для игрока
+    private void refreshPlayerOnChunk(int chunkX, int chunkZ){ // maybe a bit laggy?
+        var playerRefs = islandWorld.getPlayerRefs();
+
+        for (var ref : playerRefs){
+            ChunkTracker tracker = (ChunkTracker) islandWorld.getEntityStore().getStore().getComponent(ref.getReference(), ChunkTracker.getComponentType());
+            var visibility = tracker.getChunkVisibility(ChunkUtil.indexChunk(chunkX, chunkZ));
+            if (visibility != ChunkTracker.ChunkVisibility.NONE){
+                tracker.unloadAll(ref);
+            }
+        }
+
     }
 
     /// Возвращает GeneratedChunk для кэширования
@@ -210,7 +354,6 @@ public class IslandManager {
                         var filler = section.getFiller(x, y, z);
 
                         if (blockId != 0){
-                            HytaleLogger.getLogger().atWarning().log("Cached non-empty block: " + blockId + " envId: " + envId + " rotation: " + rotation + " filler: " + filler);
                             k += 1;
                         }
 
@@ -229,7 +372,7 @@ public class IslandManager {
             }
         }
 
-        HytaleLogger.getLogger().atWarning().log("Totally cached " + k + " blocks!");
+        HytaleLogger.getLogger().atWarning().log("[ISLAND MANAGER] Totally cached " + k + " blocks!");
 
         return new GeneratedChunk(
                 generatedBlockChunk,
@@ -237,75 +380,5 @@ public class IslandManager {
                 new GeneratedEntityChunk(), // TODO: need to fix somehow
                 GeneratedChunk.makeSections()
         );
-    }
-
-    public static CompletableFuture<World> initializeIslandWorldGen(){
-        var world = Universe.get().getWorld(WORLD_ID);
-        if (world != null) return CompletableFuture.completedFuture(world);
-
-        WorldConfig worldConfig = new WorldConfig();
-
-        BuilderCodec<? extends IWorldGenProvider> worldGenProviderCodec = (BuilderCodec) IWorldGenProvider.CODEC.getCodecFor(WORLD_ID);
-        IWorldGenProvider worldGenProvider = (IWorldGenProvider) worldGenProviderCodec.getDefaultValue();
-        worldConfig.setWorldGenProvider(worldGenProvider);
-
-        BuilderCodec<? extends IChunkStorageProvider> chunkStorageProviderCodec = (BuilderCodec) IChunkStorageProvider.CODEC.getCodecFor(DefaultChunkStorageProvider.ID);
-        IChunkStorageProvider chunkStorageProvider = (IChunkStorageProvider) chunkStorageProviderCodec.getDefaultValue();
-        worldConfig.setChunkStorageProvider(chunkStorageProvider);
-
-        worldConfig.setCanSaveChunks(true);
-        worldConfig.setCanUnloadChunks(true);
-
-        // Fixed gametime
-        worldConfig.setGameTime(Instant.ofEpochMilli(17 * 1000));
-        worldConfig.setGameTimePaused(true);
-
-        worldConfig.setSavingConfig(true);
-        worldConfig.markChanged();
-
-        var path = Constants.UNIVERSE_PATH.resolve("worlds").resolve(WORLD_ID);
-        return Universe.get().makeWorld(WORLD_ID, path, worldConfig);
-    }
-
-    private void clearChunk(int chunkX, int chunkZ){
-        try {
-            ChunkStore chunkStore = islandWorld.getChunkStore();
-            IChunkSaver saver = chunkStore.getSaver();
-            if (saver == null)
-                return;
-            long chunkIndex = ChunkUtil.indexChunk(chunkX, chunkZ);
-            try {
-                chunkStore.remove(chunkStore.getChunkReference(chunkIndex), RemoveReason.UNLOAD);
-            } catch (Exception exception) {}
-            saver.removeHolder(chunkX, chunkZ).join();
-            saver.flush();
-        } catch (Exception e) {
-            System.out.println("Error clearing chunk " + chunkX + "," + chunkZ + ": " + e.getMessage());
-        }
-    }
-
-    private void refreshClientChunks(PlayerRef playerRef){
-        /*
-        Для отсутствия десинка над поправить GeneratedEntityChunk + вызывать этот рефреш для всех игроков в чанках острова
-
-        Возможно GeneratedEntityChunk править необязательно, т.к. у игроков на чанках должен произойти рефреш
-         */
-        try{
-            ChunkTracker tracker = (ChunkTracker)islandWorld.getEntityStore().getStore().getComponent(playerRef.getReference(), ChunkTracker.getComponentType());
-            tracker.unloadAll(playerRef);
-        } catch (Exception e) {}
-    }
-
-    private void refreshPlayerOnChunk(int chunkX, int chunkZ){ // maybe a bit laggy?
-        var playerRefs = islandWorld.getPlayerRefs();
-
-        for (var ref : playerRefs){
-            ChunkTracker tracker = (ChunkTracker) islandWorld.getEntityStore().getStore().getComponent(ref.getReference(), ChunkTracker.getComponentType());
-            var visibility = tracker.getChunkVisibility(ChunkUtil.indexChunk(chunkX, chunkZ));
-            if (visibility != ChunkTracker.ChunkVisibility.NONE){
-                tracker.unloadAll(ref);
-            }
-        }
-
     }
 }

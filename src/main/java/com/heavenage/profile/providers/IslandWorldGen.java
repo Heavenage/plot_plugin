@@ -16,6 +16,7 @@ import javax.annotation.Nonnull;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.LongPredicate;
+import java.util.logging.Level;
 
 // Вложенный класс генератора
 public class IslandWorldGen implements IWorldGen {
@@ -62,26 +63,44 @@ public class IslandWorldGen implements IWorldGen {
             int seed, long index, int cx, int cz, LongPredicate stillNeeded
     ) {
         var manager = LazyIslandManagerRegistry.getInstance();
-//        HytaleLogger.getLogger().atWarning().log("[ISLAND_WORLD_GEN] ");
-        if (manager.get() != null) {
-            UUID playerUuid = manager.get().getPlayerForChunk(cx, cz);
-            if (playerUuid != null) {
-                // Есть кэш для этого игрока
-                if (manager.get().isCacheForPlayerExists(playerUuid)) {
-                    ChunkCachePart cached = manager.get().getCachedChunk(playerUuid, cx, cz);
-                    if (cached != null) {
-                        HytaleLogger.getLogger().atWarning().log("[ISLAND_WORLD_GEN] rebuilt user island on position (" + cx + ", " + cz + ")");
-                        return CompletableFuture.completedFuture(cached.generatedChunk);
+
+        if (manager == null) {
+            return createEmptyChunk(cx, cz);
+        }
+
+        UUID playerUuid = manager.get().getPlayerForChunk(cx, cz);
+
+        if (playerUuid == null) {
+            HytaleLogger.getLogger().atWarning().log(String.format("Player is null, building empty chunk on (%d, %d)...", cx, cz));
+            return createEmptyChunk(cx, cz);
+        }
+
+        if (!manager.get().isUserHaveAllocatedIsland(playerUuid)){
+            HytaleLogger.getLogger().atWarning().log(String.format("Allocated island doesn't exists, building empty chunk on (%d, %d)...", cx, cz));
+            manager.get().allocateSlot(playerUuid);
+        }
+
+        // Игрок найден — проверяем кэш
+        if (manager.get().isCacheForPlayerExists(playerUuid)) {
+            ChunkCachePart cached = manager.get().getCachedChunk(playerUuid, cx, cz);
+            if (cached != null) {
+                HytaleLogger.getLogger().atWarning().log(String.format("Built cached chunk (%d, %d)", cx, cz));
+                var k = 0;
+                for (int x = 0; x < 32; x++){
+                    for (int z = 0; z < 32; z++){
+                        for (int y = 0; y < 320; y++){
+                            if (cached.generatedChunk.getBlockChunk().getBlock(x, y, z) != 0)
+                                k += 1;
+                        }
                     }
                 }
-                // Нет кэша — генерируем стандартный остров
-                manager.get().createIsland(playerUuid);
-                HytaleLogger.getLogger().atWarning().log("[ISLAND_WORLD_GEN] created default island");
-//                return generateDefaultIsland(chunkX, chunkZ);
+                if (k != 0)
+                    HytaleLogger.getLogger().atWarning().log(String.format("Total built blocks: %d", k));
+
+                return CompletableFuture.completedFuture(cached.generatedChunk);
             }
         }
-        // Не в зоне островов — пустой чанк
-        HytaleLogger.getLogger().atWarning().log("[ISLAND_WORLD_GEN] Created empty chunk");
+
         return createEmptyChunk(cx, cz);
     }
 

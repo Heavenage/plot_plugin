@@ -30,7 +30,7 @@ public class UnloadIslandOnLeaveEvent {
             IslandSlot slot = manager.get().getPlayerSlot(playerUuid);
             if (slot != null){
                 manager.get().unloadIsland(playerUuid, slot);
-                HytaleLogger.getLogger().atInfo().log("Unloaded island of player: " + playerUuid);
+                HytaleLogger.getLogger().atInfo().log("Unloaded island of player " + playerUuid);
             }
 
         }, islandWorld);

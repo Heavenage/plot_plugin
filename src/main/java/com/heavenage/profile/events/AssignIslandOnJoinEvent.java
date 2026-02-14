@@ -12,9 +12,13 @@ public class AssignIslandOnJoinEvent {
         var playerRef = event.getPlayerRef();
 
         CompletableFuture.runAsync(() -> {
-            HytaleLogger.getLogger().atWarning().log(String.format("Player connecting and allocating island: %s", playerRef.getUuid()));
-            manager.get().allocateSlot(playerRef.getUuid()); // Аллокация слота происходит раньше, чем генерация чанков
+            var playerUuid = playerRef.getUuid();
+
+            HytaleLogger.getLogger().atWarning().log(String.format("Player connecting and allocating island: %s", playerUuid));
+            manager.get().allocateSlot(playerUuid); // Аллокация слота происходит раньше, чем генерация чанков
+            manager.get().loadChunksFromDb(playerUuid);
             // TODO: здесь же подгружать по UUID'у данные об острове игрока через БД
-        });
+            // TODO: придумать где заспавнить игрока?
+        }).join();
     }
 }

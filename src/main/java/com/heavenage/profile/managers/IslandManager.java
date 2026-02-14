@@ -1,8 +1,14 @@
 package com.heavenage.profile.managers;
 
+import com.heavenage.database.databases.DatabaseManager;
+import com.heavenage.database.databases.models.plots.ModelChunkCachePart;
+import com.heavenage.database.databases.models.plots.QueryModelChunkCachePart;
 import com.heavenage.profile.models.ChunkCachePart;
 import com.heavenage.profile.models.IslandSlot;
+import com.heavenage.profile.models.SerializableGeneratedChunk;
 import com.heavenage.profile.providers.IslandWorldGenProvider;
+import com.heavenage.profile.serializers.ChunkSerializer;
+import com.hypixel.hytale.codec.Codec;
 import com.hypixel.hytale.codec.builder.BuilderCodec;
 import com.hypixel.hytale.component.Holder;
 import com.hypixel.hytale.component.Ref;
@@ -10,27 +16,27 @@ import com.hypixel.hytale.component.RemoveReason;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.logger.HytaleLogger;
 import com.hypixel.hytale.math.util.ChunkUtil;
-import com.hypixel.hytale.math.vector.Vector3i;
 import com.hypixel.hytale.server.core.Constants;
 import com.hypixel.hytale.server.core.modules.entity.player.ChunkTracker;
-import com.hypixel.hytale.server.core.prefab.PrefabStore;
-import com.hypixel.hytale.server.core.prefab.selection.mask.BlockMask;
-import com.hypixel.hytale.server.core.prefab.selection.standard.BlockSelection;
 import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.WorldConfig;
 import com.hypixel.hytale.server.core.universe.world.chunk.WorldChunk;
 import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
+import com.hypixel.hytale.server.core.universe.world.storage.IChunkLoader;
 import com.hypixel.hytale.server.core.universe.world.storage.IChunkSaver;
 import com.hypixel.hytale.server.core.universe.world.storage.provider.DefaultChunkStorageProvider;
 import com.hypixel.hytale.server.core.universe.world.storage.provider.IChunkStorageProvider;
+import com.hypixel.hytale.server.core.universe.world.storage.provider.IndexedStorageChunkStorageProvider;
 import com.hypixel.hytale.server.core.universe.world.worldgen.*;
 import com.hypixel.hytale.server.core.universe.world.worldgen.provider.IWorldGenProvider;
-import com.hypixel.hytale.server.core.util.PrefabUtil;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import io.ebean.Transaction;
 
-import java.nio.file.Path;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.ObjectOutputStream;
+import java.io.Serial;
+import java.nio.ByteBuffer;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -48,7 +54,6 @@ public class IslandManager {
     private static final Integer ISLAND_CHUNK_SIZE = 2;
 
     private static final HytaleLogger logger = HytaleLogger.getLogger();
-    private static final Logger log = LoggerFactory.getLogger(IslandManager.class);
 
     private final Map<UUID, List<ChunkCachePart>> islandStateMap = new ConcurrentHashMap<>();
     private final Map<Long, UUID> chunkToPlayer = new ConcurrentHashMap<>();
@@ -130,19 +135,71 @@ public class IslandManager {
         }
     }
 
-    public void registerPlayerIsland(UUID playerUuid, List<ChunkCachePart> parts) {
-        IslandSlot slot = playerToSlot.get(playerUuid);
-        if (slot == null) return;
+    public void saveChunksToDb(UUID playerUuid, List<ChunkCachePart> parts) {
+        var db = DatabaseManager.GetSharedDatabase();
+        logger.atWarning().log(String.format(
+                "Saving chunks for player %s", playerUuid
+        ));
 
-        for (ChunkCachePart part : parts) {
-            // Преобразуем относительные координаты в абсолютные
-            int absX = slot.getChunkX() + part.chunkX;
-            int absZ = slot.getChunkZ() + part.chunkZ;
-            long chunkIndex = ChunkUtil.indexChunk(absX, absZ);
-            chunkToPlayer.put(chunkIndex, playerUuid);
+        try (Transaction t = db.beginTransaction()) {
+            // TODO: поменять вместо удаления сделать замену данных по чанку
+            var previousData = new QueryModelChunkCachePart(db)
+                    .where()
+                    .eq(QueryModelChunkCachePart.OWNERUUID, playerUuid)
+                    .findList();
+
+            db.deleteAll(previousData);
+
+            // Сохраняем новые
+            for (ChunkCachePart part : parts) {
+                part.serializableChunk = new SerializableGeneratedChunk(part.generatedChunk);
+                String serializedData = ChunkSerializer.serializeToBase64(part.serializableChunk);
+
+                ModelChunkCachePart entity = new ModelChunkCachePart();
+                entity.OwnerUUID = playerUuid;
+                entity.X = part.chunkX; // относительные координаты
+                entity.Z = part.chunkZ;
+                entity.Data = serializedData;
+                db.save(entity);
+            }
+
+            t.commit();
+        } catch (Exception e) {
+            logger.atSevere().withCause(e).log("Failed to save chunks to DB");
         }
+    }
 
-        logger.atWarning().log("[ISLAND MANAGER] Player " + playerUuid + " island was registered!");
+    // Загрузка
+    public void loadChunksFromDb(UUID playerUuid) {
+        var db = DatabaseManager.GetSharedDatabase();
+        logger.atWarning().log(String.format(
+                "Loading chunks for player %s", playerUuid
+        ));
+
+        try (Transaction t = db.beginTransaction()) {
+            List<ModelChunkCachePart> entities = new QueryModelChunkCachePart(db)
+                    .where()
+                    .eq(QueryModelChunkCachePart.OWNERUUID, playerUuid)
+                    .findList();
+
+
+            List<ChunkCachePart> parts = new ArrayList<>();
+            for (ModelChunkCachePart entity : entities) {
+
+                try {
+                    ChunkCachePart part = new ChunkCachePart();
+                    part.chunkX = entity.X;
+                    part.chunkZ = entity.Z;
+                    part.serializableChunk = ChunkSerializer.deserializeFromBase64(entity.Data);
+                    part.ensureGeneratedChunk();
+                    parts.add(part);
+                } catch (Exception e) {
+                    logger.atSevere().withCause(e).log("Failed to deserialize chunk");
+                }
+            }
+
+            islandStateMap.put(playerUuid, parts);
+        }
     }
 
     public boolean isCacheForPlayerExists(UUID playerUuid){
@@ -161,7 +218,7 @@ public class IslandManager {
 //        IslandSlot slot = islandObjectPool.acquire();
 //        slot.setOwner(playerUuid);
 //        playerToSlot.put(playerUuid, slot);
-        HytaleLogger.getLogger().atWarning().log(String.format("[ISLAND MANAGER] Island aquired from pool on (%d, %d)", slot.getChunkX(), slot.getChunkZ()));
+        logger.atWarning().log(String.format("[ISLAND MANAGER] Island aquired from pool on (%d, %d)", slot.getChunkX(), slot.getChunkZ()));
 
         return;
 //        // -- ASSET GETTING -- //
@@ -208,16 +265,14 @@ public class IslandManager {
 //        });
     }
 
-    /// Выгрузка существующего острова в память
     public void unloadIsland(UUID playerUuid, IslandSlot slot){
-//        IslandSlot slot = playerToSlot.getOrDefault(playerUuid, allocateSlot(playerUuid));
-//        if (slot == null) return;
+    //        IslandSlot slot = playerToSlot.getOrDefault(playerUuid, allocateSlot(playerUuid));
+    //        if (slot == null) return;
         if (slot == null) return;
 
         CompletableFuture.runAsync(() -> {
             List<ChunkCachePart> parts = new ArrayList<>();
 
-            // Проходим по всем чанкам слота
             for (int dx = -ISLAND_CHUNK_SIZE; dx <= ISLAND_CHUNK_SIZE; dx++) {
                 for (int dz = -ISLAND_CHUNK_SIZE; dz <= ISLAND_CHUNK_SIZE; dz++) {
                     // dx, dz - относительные координаты острова
@@ -226,38 +281,30 @@ public class IslandManager {
 
                     int chunkX = slot.getChunkX() + dx;
                     int chunkZ = slot.getChunkZ() + dz;
-                    HytaleLogger.getLogger().atWarning().log(String.format("[ISLAND MANAGER] Slot chunks (%d, %d) ", slot.getChunkX(), slot.getChunkZ()));
+                    logger.atWarning().log(String.format("[ISLAND MANAGER] Slot chunks (%d, %d) ", slot.getChunkX(), slot.getChunkZ()));
 
                     GeneratedChunk chunk = getChunkColumnForCache(chunkX, chunkZ);
                     ChunkCachePart part = new ChunkCachePart();
+
                     part.generatedChunk = chunk;
-                    // Сохраняем ОТНОСИТЕЛЬНЫЕ координаты!
                     part.chunkX = dx;
                     part.chunkZ = dz;
                     parts.add(part);
 
                     clearChunk(chunkX, chunkZ);
                     refreshPlayerOnChunk(chunkX, chunkZ);
-                    HytaleLogger.getLogger().atWarning().log(String.format("[ISLAND MANAGER] Part (%d, %d) was cached! Absolute (%d, %d)", dx, dz, chunkX, chunkZ));
+                    logger.atWarning().log(String.format("[ISLAND MANAGER] Part (%d, %d) was cached! Absolute (%d, %d)", dx, dz, chunkX, chunkZ));
                 }
             }
 
             synchronized (islandStateMap) {
                 for (var part : parts){
-                    HytaleLogger.getLogger().atWarning().log(String.format("[ISLAND MANAGER] Part put into islandStateMap: %d, %d", part.chunkX, part.chunkZ));
+                    logger.atWarning().log(String.format("[ISLAND MANAGER] Part put into islandStateMap: %d, %d", part.chunkX, part.chunkZ));
                 }
                 islandStateMap.put(playerUuid, parts);
             }
-
-//            registerPlayerIsland(playerUuid, parts);
-
-
+            saveChunksToDb(playerUuid, parts);
             releaseSlot(playerUuid);
-            // Освобождаем слот
-//            slot.setOwner(null);
-//            islandObjectPool.release(slot);
-//            playerToSlot.remove(playerUuid);
-
         }, islandWorld);
     }
 
@@ -353,10 +400,6 @@ public class IslandManager {
                         var rotation = section.getRotationIndex(x, y, z);
                         var filler = section.getFiller(x, y, z);
 
-                        if (blockId != 0){
-                            k += 1;
-                        }
-
 
                         Holder<ChunkStore> chunkStoreHolder = islandWorld.getBlockComponentHolder(x, y, z);
                         generatedBlockStateChunk.setState(x, y, z, chunkStoreHolder); // полная хуета, но пока работает (относительно), может холдер должен быть какой-то другой?
@@ -371,8 +414,6 @@ public class IslandManager {
                 }
             }
         }
-
-        HytaleLogger.getLogger().atWarning().log("[ISLAND MANAGER] Totally cached " + k + " blocks!");
 
         return new GeneratedChunk(
                 generatedBlockChunk,

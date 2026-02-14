@@ -9,10 +9,13 @@ import com.hypixel.hytale.math.vector.Transform;
 import com.hypixel.hytale.protocol.Color;
 import com.hypixel.hytale.server.core.asset.type.environment.config.Environment;
 import com.hypixel.hytale.server.core.asset.util.ColorParseUtil;
+import com.hypixel.hytale.server.core.universe.world.storage.IChunkLoader;
+import com.hypixel.hytale.server.core.universe.world.storage.provider.IndexedStorageChunkStorageProvider;
 import com.hypixel.hytale.server.core.universe.world.worldgen.*;
 import org.jspecify.annotations.Nullable;
 
 import javax.annotation.Nonnull;
+import java.nio.ByteBuffer;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.LongPredicate;
@@ -71,12 +74,10 @@ public class IslandWorldGen implements IWorldGen {
         UUID playerUuid = manager.get().getPlayerForChunk(cx, cz);
 
         if (playerUuid == null) {
-            HytaleLogger.getLogger().atWarning().log(String.format("Player is null, building empty chunk on (%d, %d)...", cx, cz));
             return createEmptyChunk(cx, cz);
         }
 
         if (!manager.get().isUserHaveAllocatedIsland(playerUuid)){
-            HytaleLogger.getLogger().atWarning().log(String.format("Allocated island doesn't exists, building empty chunk on (%d, %d)...", cx, cz));
             manager.get().allocateSlot(playerUuid);
         }
 
@@ -84,19 +85,7 @@ public class IslandWorldGen implements IWorldGen {
         if (manager.get().isCacheForPlayerExists(playerUuid)) {
             ChunkCachePart cached = manager.get().getCachedChunk(playerUuid, cx, cz);
             if (cached != null) {
-                HytaleLogger.getLogger().atWarning().log(String.format("Built cached chunk (%d, %d)", cx, cz));
-                var k = 0;
-                for (int x = 0; x < 32; x++){
-                    for (int z = 0; z < 32; z++){
-                        for (int y = 0; y < 320; y++){
-                            if (cached.generatedChunk.getBlockChunk().getBlock(x, y, z) != 0)
-                                k += 1;
-                        }
-                    }
-                }
-                if (k != 0)
-                    HytaleLogger.getLogger().atWarning().log(String.format("Total built blocks: %d", k));
-
+                cached.ensureGeneratedChunk();
                 return CompletableFuture.completedFuture(cached.generatedChunk);
             }
         }

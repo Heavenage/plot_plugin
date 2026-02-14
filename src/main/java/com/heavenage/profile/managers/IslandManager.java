@@ -135,6 +135,7 @@ public class IslandManager {
         }
     }
 
+    /// Сохранение острова игрока в БД
     public void saveChunksToDb(UUID playerUuid, List<ChunkCachePart> parts) {
         var db = DatabaseManager.GetSharedDatabase();
         logger.atWarning().log(String.format(
@@ -142,25 +143,27 @@ public class IslandManager {
         ));
 
         try (Transaction t = db.beginTransaction()) {
-            // TODO: поменять вместо удаления сделать замену данных по чанку
-            var previousData = new QueryModelChunkCachePart(db)
-                    .where()
-                    .eq(QueryModelChunkCachePart.OWNERUUID, playerUuid)
-                    .findList();
 
-            db.deleteAll(previousData);
-
-            // Сохраняем новые
-            for (ChunkCachePart part : parts) {
+            for (var part : parts){
                 part.serializableChunk = new SerializableGeneratedChunk(part.generatedChunk);
                 String serializedData = ChunkSerializer.serializeToBase64(part.serializableChunk);
 
-                ModelChunkCachePart entity = new ModelChunkCachePart();
-                entity.OwnerUUID = playerUuid;
-                entity.X = part.chunkX; // относительные координаты
-                entity.Z = part.chunkZ;
-                entity.Data = serializedData;
-                db.save(entity);
+                int updated = db.update(ModelChunkCachePart.class)
+                        .set("chunk_data", serializedData)
+                        .where()
+                        .eq("owner_uuid", playerUuid)
+                        .eq("chunk_x", part.chunkX)
+                        .eq("chunk_z", part.chunkZ)
+                        .update();
+
+                if (updated != 0) continue;
+
+                var model = new ModelChunkCachePart();
+                model.OwnerUUID = playerUuid;
+                model.X = part.chunkX;
+                model.Z = part.chunkZ;
+                model.Data = serializedData;
+                db.save(model);
             }
 
             t.commit();
@@ -169,7 +172,7 @@ public class IslandManager {
         }
     }
 
-    // Загрузка
+    /// Загрузка острова игрока из БД
     public void loadChunksFromDb(UUID playerUuid) {
         var db = DatabaseManager.GetSharedDatabase();
         logger.atWarning().log(String.format(
@@ -266,8 +269,6 @@ public class IslandManager {
     }
 
     public void unloadIsland(UUID playerUuid, IslandSlot slot){
-    //        IslandSlot slot = playerToSlot.getOrDefault(playerUuid, allocateSlot(playerUuid));
-    //        if (slot == null) return;
         if (slot == null) return;
 
         CompletableFuture.runAsync(() -> {
@@ -281,7 +282,6 @@ public class IslandManager {
 
                     int chunkX = slot.getChunkX() + dx;
                     int chunkZ = slot.getChunkZ() + dz;
-                    logger.atWarning().log(String.format("[ISLAND MANAGER] Slot chunks (%d, %d) ", slot.getChunkX(), slot.getChunkZ()));
 
                     GeneratedChunk chunk = getChunkColumnForCache(chunkX, chunkZ);
                     ChunkCachePart part = new ChunkCachePart();
@@ -293,14 +293,10 @@ public class IslandManager {
 
                     clearChunk(chunkX, chunkZ);
                     refreshPlayerOnChunk(chunkX, chunkZ);
-                    logger.atWarning().log(String.format("[ISLAND MANAGER] Part (%d, %d) was cached! Absolute (%d, %d)", dx, dz, chunkX, chunkZ));
                 }
             }
 
             synchronized (islandStateMap) {
-                for (var part : parts){
-                    logger.atWarning().log(String.format("[ISLAND MANAGER] Part put into islandStateMap: %d, %d", part.chunkX, part.chunkZ));
-                }
                 islandStateMap.put(playerUuid, parts);
             }
             saveChunksToDb(playerUuid, parts);

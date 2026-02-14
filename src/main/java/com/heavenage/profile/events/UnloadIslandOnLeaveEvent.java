@@ -19,11 +19,11 @@ import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import java.util.concurrent.CompletableFuture;
 
 public class UnloadIslandOnLeaveEvent {
+    /// Выгружаем остров игрока, когда он выходит из сети
     public static void onPlayerDisconnect(PlayerDisconnectEvent event, LazyManager<IslandManager> manager){
         PlayerRef playerRef = event.getPlayerRef();
         var playerUuid = playerRef.getUuid();
         Ref<EntityStore> ref = playerRef.getReference();
-        Store<EntityStore> store = ref.getStore();
         var islandWorld = Universe.get().getWorld(IslandWorldGenProvider.ID);
 
         CompletableFuture.runAsync(() -> {

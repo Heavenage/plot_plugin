@@ -17,7 +17,6 @@ public class AssignIslandOnJoinEvent {
             HytaleLogger.getLogger().atWarning().log(String.format("Player connecting and allocating island: %s", playerUuid));
             manager.get().allocateSlot(playerUuid); // Аллокация слота происходит раньше, чем генерация чанков
             manager.get().loadChunksFromDb(playerUuid);
-            // TODO: здесь же подгружать по UUID'у данные об острове игрока через БД
             // TODO: придумать где заспавнить игрока?
         }).join();
     }

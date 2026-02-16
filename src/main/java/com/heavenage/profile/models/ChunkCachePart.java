@@ -11,9 +11,9 @@ public class ChunkCachePart {
     public int chunkX;
     public int chunkZ;
 
-    public void ensureGeneratedChunk(){
+    public void ensureGeneratedChunk(int cx, int cz){
         if (generatedChunk == null && serializableChunk != null){
-            generatedChunk = serializableChunk.toGeneratedChunk(chunkX, chunkZ);
+            generatedChunk = serializableChunk.toGeneratedChunk(cx, cz);
         }
     }
 }

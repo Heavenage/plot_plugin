@@ -23,7 +23,6 @@ public class UnloadIslandOnLeaveEvent {
     public static void onPlayerDisconnect(PlayerDisconnectEvent event, LazyManager<IslandManager> manager){
         PlayerRef playerRef = event.getPlayerRef();
         var playerUuid = playerRef.getUuid();
-        Ref<EntityStore> ref = playerRef.getReference();
         var islandWorld = Universe.get().getWorld(IslandWorldGenProvider.ID);
 
         CompletableFuture.runAsync(() -> {
@@ -32,7 +31,6 @@ public class UnloadIslandOnLeaveEvent {
                 manager.get().unloadIsland(playerUuid, slot);
                 HytaleLogger.getLogger().atInfo().log("Unloaded island of player " + playerUuid);
             }
-
         }, islandWorld);
     }
 }

@@ -16,8 +16,12 @@ import com.hypixel.hytale.component.RemoveReason;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.logger.HytaleLogger;
 import com.hypixel.hytale.math.util.ChunkUtil;
+import com.hypixel.hytale.math.vector.Vector3i;
 import com.hypixel.hytale.server.core.Constants;
 import com.hypixel.hytale.server.core.modules.entity.player.ChunkTracker;
+import com.hypixel.hytale.server.core.prefab.PrefabStore;
+import com.hypixel.hytale.server.core.prefab.selection.mask.BlockMask;
+import com.hypixel.hytale.server.core.prefab.selection.standard.BlockSelection;
 import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.WorldConfig;
@@ -30,6 +34,7 @@ import com.hypixel.hytale.server.core.universe.world.storage.provider.IChunkStor
 import com.hypixel.hytale.server.core.universe.world.storage.provider.IndexedStorageChunkStorageProvider;
 import com.hypixel.hytale.server.core.universe.world.worldgen.*;
 import com.hypixel.hytale.server.core.universe.world.worldgen.provider.IWorldGenProvider;
+import com.hypixel.hytale.server.core.util.PrefabUtil;
 import io.ebean.Transaction;
 
 import java.io.ByteArrayOutputStream;
@@ -37,6 +42,7 @@ import java.io.IOException;
 import java.io.ObjectOutputStream;
 import java.io.Serial;
 import java.nio.ByteBuffer;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,15 +53,17 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class IslandManager {
     private static final String WORLD_ID = IslandWorldGenProvider.ID;
+
     private static final String ASSET_NAME = "Dungeon/Cursed_Crypt/Entrance/Crypt/Crypt_Entrance_001.prefab.json";
     private static final Integer ASSET_HEIGHT = 64;
-    private static final Integer CHUNK_OFFSET = 32 * 8;
 
     private static final Integer ISLAND_CHUNK_SIZE = 2;
 
     private static final HytaleLogger logger = HytaleLogger.getLogger();
 
-    private final Map<UUID, List<ChunkCachePart>> islandStateMap = new ConcurrentHashMap<>();
+    private final Map<UUID, Object> playerLocks = new ConcurrentHashMap<>();
+
+    private final Map<UUID, List<ChunkCachePart>> islandStateMap = new ConcurrentHashMap<>(); // Подумать над гонкой состояний - первый чанк в списке ебланит при загрузке периодически
     private final Map<Long, UUID> chunkToPlayer = new ConcurrentHashMap<>();
 
     private final IslandObjectPool islandObjectPool = new IslandObjectPool(10);
@@ -65,6 +73,10 @@ public class IslandManager {
 
     public IslandManager(World islandWorld) {
         this.islandWorld = islandWorld;
+    }
+
+    private Object getPlayerLock(UUID playerUuid){
+        return playerLocks.computeIfAbsent(playerUuid, k -> new Object());
     }
 
     public UUID getPlayerForChunk(int chunkX, int chunkZ) {
@@ -83,15 +95,21 @@ public class IslandManager {
         // Преобразуем абсолютные координаты в относительные
         int relX = chunkX - slot.getChunkX();
         int relZ = chunkZ - slot.getChunkZ();
+        logger.atWarning().log(String.format("Default (%d, %d) Relative (%d, %d)",
+                chunkX, chunkZ,
+                relX, relZ));
 
-        List<ChunkCachePart> parts = islandStateMap.get(playerUuid);
-        if (parts != null) {
-            for (ChunkCachePart part : parts) {
-                if (part.chunkX == relX && part.chunkZ == relZ) {
-                    return part;
+        synchronized (getPlayerLock(playerUuid)){
+            List<ChunkCachePart> parts = islandStateMap.get(playerUuid);
+            if (parts != null) {
+                for (ChunkCachePart part : parts) {
+                    if (part.chunkX == relX && part.chunkZ == relZ) {
+                        return part;
+                    }
                 }
             }
         }
+
         return null;
     }
 
@@ -116,10 +134,12 @@ public class IslandManager {
                     chunkToPlayer.remove(chunkIndex);
                 }
             }
-
             slot.setOwner(null);
             islandObjectPool.release(slot);
-            playerToSlot.remove(playerUuid);
+            synchronized (getPlayerLock(playerUuid)){
+                islandStateMap.remove(playerUuid);
+            }
+            playerLocks.remove(playerUuid);
         }
     }
 
@@ -170,14 +190,19 @@ public class IslandManager {
         } catch (Exception e) {
             logger.atSevere().withCause(e).log("Failed to save chunks to DB");
         }
+        logger.atWarning().log(String.format(
+                "Saving chunks for player %s completed!", playerUuid
+        ));
     }
 
     /// Загрузка острова игрока из БД
-    public void loadChunksFromDb(UUID playerUuid) {
+    public boolean loadChunksFromDb(UUID playerUuid) {
         var db = DatabaseManager.GetSharedDatabase();
         logger.atWarning().log(String.format(
                 "Loading chunks for player %s", playerUuid
         ));
+
+        List<ChunkCachePart> parts = new ArrayList<>();
 
         try (Transaction t = db.beginTransaction()) {
             List<ModelChunkCachePart> entities = new QueryModelChunkCachePart(db)
@@ -185,28 +210,34 @@ public class IslandManager {
                     .eq(QueryModelChunkCachePart.OWNERUUID, playerUuid)
                     .findList();
 
-
-            List<ChunkCachePart> parts = new ArrayList<>();
             for (ModelChunkCachePart entity : entities) {
-
                 try {
                     ChunkCachePart part = new ChunkCachePart();
                     part.chunkX = entity.X;
                     part.chunkZ = entity.Z;
                     part.serializableChunk = ChunkSerializer.deserializeFromBase64(entity.Data);
-                    part.ensureGeneratedChunk();
+//                    part.ensureGeneratedChunk();
                     parts.add(part);
                 } catch (Exception e) {
                     logger.atSevere().withCause(e).log("Failed to deserialize chunk");
                 }
             }
 
-            islandStateMap.put(playerUuid, parts);
+            synchronized (getPlayerLock(playerUuid)){
+                islandStateMap.put(playerUuid, parts);
+            }
         }
+
+        logger.atWarning().log(String.format(
+                "Loading chunks for player %s completed!", playerUuid
+        ));
+        return !parts.isEmpty();
     }
 
     public boolean isCacheForPlayerExists(UUID playerUuid){
-        return islandStateMap.containsKey(playerUuid) && !islandStateMap.get(playerUuid).isEmpty();
+        synchronized (getPlayerLock(playerUuid)){
+            return islandStateMap.containsKey(playerUuid) && !islandStateMap.get(playerUuid).isEmpty();
+        }
     }
 
     public boolean isUserHaveAllocatedIsland(UUID playerUuid){
@@ -214,58 +245,80 @@ public class IslandManager {
     }
 
     /// Создание острова по умолчанию
-    public void createIsland(UUID playerUuid, IslandSlot slot){
+    public void createIsland(UUID playerUuid){
         // -- OFFSET MAP FILLING -- //
-        if (isCacheForPlayerExists(playerUuid) && playerToSlot.getOrDefault(playerUuid, null) != null) return;
+        var slot = playerToSlot.get(playerUuid);
 
-//        IslandSlot slot = islandObjectPool.acquire();
-//        slot.setOwner(playerUuid);
-//        playerToSlot.put(playerUuid, slot);
-        logger.atWarning().log(String.format("[ISLAND MANAGER] Island aquired from pool on (%d, %d)", slot.getChunkX(), slot.getChunkZ()));
+        logger.atWarning().log(String.format("[ISLAND MANAGER] Creating new island for %s on (%d, %d)", playerUuid, slot.getChunkX(), slot.getChunkZ()));
 
-        return;
-//        // -- ASSET GETTING -- //
-//        Path foundPath = PrefabStore.get().findAssetPrefabPath(ASSET_NAME);
-//        if (foundPath == null) return;
-//        BlockSelection selection = PrefabStore.get().getPrefab(foundPath);
-//
-//        // -- ASSET PASTING -- //
-//        islandWorld.execute(() -> {
-//            Vector3i position = new Vector3i(
-//                    slot.getChunkX() * 32,  // chunkX → blockX
-//                    ASSET_HEIGHT,
-//                    slot.getChunkZ() * 32   // chunkZ → blockZ
-//            );
-////            var position = new Vector3i(1 + (lastColumnId * CHUNK_OFFSET), ASSET_HEIGHT, 1 + (lastRowId * CHUNK_OFFSET)); // TODO: uncomment later
-////            var position = new Vector3i(1 + (0 * CHUNK_OFFSET), ASSET_HEIGHT, 1 + (0 * CHUNK_OFFSET));
-//            var x = position.x;
-//            var y = position.y;
-//            var z = position.z;
-//
-//            Vector3i selMin = selection.getSelectionMin();
-//            Vector3i selMax = selection.getSelectionMax();
-//            int origPosX = (selMin.x + selMax.x) / 2;
-//            int origPosY = selMin.y;
-//            int origPosZ = (selMin.z + selMax.z) / 2;
-//            int offsetX = x - origPosX;
-//            int offsetY = y - origPosY;
-//            int offsetZ = z - origPosZ;
-//
-//            Vector3i pasteMin = new Vector3i(selMin.x + offsetX, selMin.y + offsetY, selMin.z + offsetZ);
-//            Vector3i pasteMax = new Vector3i(selMax.x + offsetX, selMax.y + offsetY, selMax.z + offsetZ);
-//
-//            BlockSelection selectionToPlace = selection;
-//
-//            selectionToPlace.setPosition(x, y, z);
-//
-//            int prefabId = PrefabUtil.getNextPrefabId();
-//            selectionToPlace.setPrefabId(prefabId);
-//
-//            BlockSelection before = selectionToPlace.place(null, islandWorld, Vector3i.ZERO, (BlockMask)null);
-//            before.setSelectionArea(pasteMin, pasteMax);
-//            selectionToPlace.setPrefabId(-1);
-//            selectionToPlace.setPosition(0, 0, 0);
-//        });
+        // -- ASSET GETTING -- //
+        Path foundPath = PrefabStore.get().findAssetPrefabPath(ASSET_NAME);
+        if (foundPath == null) return;
+        BlockSelection selection = PrefabStore.get().getPrefab(foundPath);
+
+        // -- ASSET PASTING -- //
+        islandWorld.execute(() -> {
+            Vector3i position = new Vector3i(
+                    slot.getChunkX() * 32,  // chunkX → blockX
+                    ASSET_HEIGHT,
+                    slot.getChunkZ() * 32   // chunkZ → blockZ
+            );
+            var x = position.x;
+            var y = position.y;
+            var z = position.z;
+
+            Vector3i selMin = selection.getSelectionMin();
+            Vector3i selMax = selection.getSelectionMax();
+            int origPosX = (selMin.x + selMax.x) / 2;
+            int origPosY = selMin.y;
+            int origPosZ = (selMin.z + selMax.z) / 2;
+            int offsetX = x - origPosX;
+            int offsetY = y - origPosY;
+            int offsetZ = z - origPosZ;
+
+            Vector3i pasteMin = new Vector3i(selMin.x + offsetX, selMin.y + offsetY, selMin.z + offsetZ);
+            Vector3i pasteMax = new Vector3i(selMax.x + offsetX, selMax.y + offsetY, selMax.z + offsetZ);
+
+            BlockSelection selectionToPlace = selection;
+
+            selectionToPlace.setPosition(x, y, z);
+
+            int prefabId = PrefabUtil.getNextPrefabId();
+            selectionToPlace.setPrefabId(prefabId);
+
+            BlockSelection before = selectionToPlace.place(null, islandWorld, Vector3i.ZERO, (BlockMask)null);
+            before.setSelectionArea(pasteMin, pasteMax);
+            selectionToPlace.setPrefabId(-1);
+            selectionToPlace.setPosition(0, 0, 0);
+
+
+            List<ChunkCachePart> parts = new ArrayList<>();
+
+            for (int dx = -ISLAND_CHUNK_SIZE; dx <= ISLAND_CHUNK_SIZE; dx++) {
+                for (int dz = -ISLAND_CHUNK_SIZE; dz <= ISLAND_CHUNK_SIZE; dz++) {
+                    // dx, dz - относительные координаты острова
+                    // slot.getChunkX(), slot.getChunkZ() - абсолютные центральные координаты слота
+                    // chunkX, chunkZ - абсолютные координаты острова
+
+                    int chunkX = slot.getChunkX() + dx;
+                    int chunkZ = slot.getChunkZ() + dz;
+
+                    GeneratedChunk chunk = getChunkColumnForCache(chunkX, chunkZ);
+                    ChunkCachePart part = new ChunkCachePart();
+
+                    part.generatedChunk = chunk;
+                    part.chunkX = dx;
+                    part.chunkZ = dz;
+                    parts.add(part);
+
+                }
+            }
+
+            synchronized (getPlayerLock(playerUuid)){
+                islandStateMap.put(playerUuid, parts);
+                saveChunksToDb(playerUuid, parts);
+            }
+        });
     }
 
     public void unloadIsland(UUID playerUuid, IslandSlot slot){
@@ -296,9 +349,6 @@ public class IslandManager {
                 }
             }
 
-            synchronized (islandStateMap) {
-                islandStateMap.put(playerUuid, parts);
-            }
             saveChunksToDb(playerUuid, parts);
             releaseSlot(playerUuid);
         }, islandWorld);
@@ -345,7 +395,7 @@ public class IslandManager {
             try {
                 chunkStore.remove(chunkStore.getChunkReference(chunkIndex), RemoveReason.UNLOAD);
             } catch (Exception exception) {}
-            saver.removeHolder(chunkX, chunkZ).join();
+            saver.removeHolder(chunkX, chunkZ);
             saver.flush();
         } catch (Exception e) {
             System.out.println("Error clearing chunk " + chunkX + "," + chunkZ + ": " + e.getMessage());

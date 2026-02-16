@@ -5,7 +5,7 @@ import com.heavenage.profile.utils.ObjectPool;
 
 public class IslandObjectPool extends ObjectPool<IslandSlot> {
     private final int CHUNK_OFFSET = 8;
-    private int nextIndex = 0; // Счётчик выданных слотов
+    private int nextIndex = 1; // Счётчик выданных слотов, начинаем с 1, т.к. чанк (0, 0) системный/спавнпоинт?
 
     public IslandObjectPool(int startPoolSize) {
         for (int i = 0; i < startPoolSize; i++) {

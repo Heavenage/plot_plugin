@@ -65,6 +65,7 @@ public class IslandWorldGen implements IWorldGen {
     public CompletableFuture<GeneratedChunk> generate(
             int seed, long index, int cx, int cz, LongPredicate stillNeeded
     ) {
+
         var manager = LazyIslandManagerRegistry.getInstance();
 
         if (manager == null) {
@@ -77,15 +78,11 @@ public class IslandWorldGen implements IWorldGen {
             return createEmptyChunk(cx, cz);
         }
 
-        if (!manager.get().isUserHaveAllocatedIsland(playerUuid)){
-            manager.get().allocateSlot(playerUuid);
-        }
-
         // Игрок найден — проверяем кэш
         if (manager.get().isCacheForPlayerExists(playerUuid)) {
             ChunkCachePart cached = manager.get().getCachedChunk(playerUuid, cx, cz);
             if (cached != null) {
-                cached.ensureGeneratedChunk();
+                cached.ensureGeneratedChunk(cx, cz);
                 return CompletableFuture.completedFuture(cached.generatedChunk);
             }
         }

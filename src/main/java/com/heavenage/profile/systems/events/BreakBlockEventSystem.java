@@ -20,6 +20,7 @@ import javax.annotation.Nullable;
 import java.util.Collections;
 import java.util.Set;
 
+/// Запрещаем ломать блоки не на своем острове
 public class BreakBlockEventSystem extends EntityEventSystem<EntityStore, DamageBlockEvent> {
     private final LazyManager<IslandManager> manager;
 

@@ -1,6 +1,5 @@
 package com.heavenage.profile.systems.events;
 
-import com.heavenage.profile.Main;
 import com.heavenage.profile.managers.IslandManager;
 import com.heavenage.profile.managers.LazyManager;
 import com.hypixel.hytale.component.ArchetypeChunk;
@@ -11,7 +10,6 @@ import com.hypixel.hytale.component.dependency.Dependency;
 import com.hypixel.hytale.component.dependency.RootDependency;
 import com.hypixel.hytale.component.query.Query;
 import com.hypixel.hytale.component.system.EntityEventSystem;
-import com.hypixel.hytale.server.core.entity.entities.Player;
 import com.hypixel.hytale.server.core.event.events.ecs.UseBlockEvent;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
@@ -20,9 +18,9 @@ import org.checkerframework.checker.nullness.compatqual.NonNullDecl;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import java.util.Collections;
-import java.util.Locale;
 import java.util.Set;
 
+/// Запрещаем интерактив не на своем острове
 public class InteractEventSystem extends EntityEventSystem<EntityStore, UseBlockEvent.Pre> {
     private final LazyManager<IslandManager> manager;
 

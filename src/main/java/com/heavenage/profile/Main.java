@@ -8,6 +8,7 @@ import com.heavenage.profile.managers.IslandManager;
 import com.heavenage.profile.managers.LazyManager;
 import com.heavenage.profile.providers.IslandWorldGenProvider;
 import com.heavenage.profile.registries.LazyIslandManagerRegistry;
+import com.heavenage.profile.systems.events.*;
 import com.hypixel.hytale.codec.lookup.Priority;
 import com.hypixel.hytale.server.core.event.events.player.*;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
@@ -45,6 +46,13 @@ public class Main extends JavaPlugin {
         this.getEventRegistry().registerGlobal(PlayerConnectEvent.class,
                 event -> AssignIslandOnJoinEvent.onPlayerSetup(event, manager)
         );
+
+        // ECS Events
+        this.getEntityStoreRegistry().registerSystem(new BreakBlockEventSystem(manager));
+        this.getEntityStoreRegistry().registerSystem(new PlaceBlockEventSystem(manager));
+        this.getEntityStoreRegistry().registerSystem(new InteractEventSystem(manager));
+        this.getEntityStoreRegistry().registerSystem(new PickupInteractEventSystem(manager));
+        this.getEntityStoreRegistry().registerSystem(new CustomDamageEventSystem(manager));
 
         this.getEventRegistry().registerGlobal(PlayerDisconnectEvent.class,
                 event -> UnloadIslandOnLeaveEvent.onPlayerDisconnect(event, manager)

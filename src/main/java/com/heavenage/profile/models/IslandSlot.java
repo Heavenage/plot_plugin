@@ -38,4 +38,9 @@ public class IslandSlot {
         return cx >= chunkX - CHUNK_RADUIS && cx <= chunkX + CHUNK_RADUIS &&
                 cz >= chunkZ - CHUNK_RADUIS && cz <= chunkZ + CHUNK_RADUIS;
     }
+
+    public boolean containsBlock(int x, int z) {
+        return x >> 5 >= chunkX - CHUNK_RADUIS && x >> 5 <= chunkX + CHUNK_RADUIS &&
+                z >> 5 >= chunkZ - CHUNK_RADUIS && z >> 5 <= chunkZ + CHUNK_RADUIS;
+    }
 }

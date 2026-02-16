@@ -9,6 +9,7 @@ public class ChunkCachePart {
     public int chunkX;
     public int chunkZ;
 
+    /// Преобразуем сериализованные данные абстрактного чанка в данные конкретного чанка
     public void ensureGeneratedChunk(int cx, int cz){
         if (generatedChunk == null && serializableChunk != null){
             generatedChunk = serializableChunk.toGeneratedChunk(cx, cz);

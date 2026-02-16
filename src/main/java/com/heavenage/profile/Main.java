@@ -2,6 +2,7 @@ package com.heavenage.profile;
 
 import com.heavenage.profile.commands.IslandCmd;
 import com.heavenage.profile.events.AssignIslandOnJoinEvent;
+import com.heavenage.profile.events.TeleportToAssignedIslandEvent;
 import com.heavenage.profile.events.UnloadIslandOnLeaveEvent;
 import com.heavenage.profile.managers.IslandManager;
 import com.heavenage.profile.managers.LazyManager;
@@ -48,6 +49,10 @@ public class Main extends JavaPlugin {
 
         this.getEventRegistry().registerGlobal(PlayerDisconnectEvent.class,
                 event -> UnloadIslandOnLeaveEvent.onPlayerDisconnect(event, manager)
+        );
+
+        this.getEventRegistry().registerGlobal(PlayerReadyEvent.class,
+                event -> TeleportToAssignedIslandEvent.onPlayerReady(event, manager)
         );
     }
 

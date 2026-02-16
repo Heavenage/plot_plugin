@@ -47,13 +47,6 @@ public class Main extends JavaPlugin {
                 event -> AssignIslandOnJoinEvent.onPlayerSetup(event, manager)
         );
 
-        // ECS Events
-        this.getEntityStoreRegistry().registerSystem(new BreakBlockEventSystem(manager));
-        this.getEntityStoreRegistry().registerSystem(new PlaceBlockEventSystem(manager));
-        this.getEntityStoreRegistry().registerSystem(new InteractEventSystem(manager));
-        this.getEntityStoreRegistry().registerSystem(new PickupInteractEventSystem(manager));
-        this.getEntityStoreRegistry().registerSystem(new CustomDamageEventSystem(manager));
-
         this.getEventRegistry().registerGlobal(PlayerDisconnectEvent.class,
                 event -> UnloadIslandOnLeaveEvent.onPlayerDisconnect(event, manager)
         );
@@ -61,6 +54,13 @@ public class Main extends JavaPlugin {
         this.getEventRegistry().registerGlobal(PlayerReadyEvent.class,
                 event -> TeleportToAssignedIslandEvent.onPlayerReady(event, manager)
         );
+
+        // ECS Events
+        this.getEntityStoreRegistry().registerSystem(new BreakBlockEventSystem(manager));
+        this.getEntityStoreRegistry().registerSystem(new PlaceBlockEventSystem(manager));
+        this.getEntityStoreRegistry().registerSystem(new InteractEventSystem(manager));
+        this.getEntityStoreRegistry().registerSystem(new PickupInteractEventSystem(manager));
+        this.getEntityStoreRegistry().registerSystem(new CustomDamageEventSystem(manager));
     }
 
     @Override
@@ -76,6 +76,6 @@ public class Main extends JavaPlugin {
 
     @Override
     protected void shutdown() {
-//        HomeStorage.save();
+        // TODO: unload active player islands into db on shutdown
     }
 }

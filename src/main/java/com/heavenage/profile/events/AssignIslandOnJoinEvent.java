@@ -19,7 +19,6 @@ public class AssignIslandOnJoinEvent {
             manager.get().allocateSlot(playerUuid); // Аллокация слота происходит раньше, чем генерация чанков
             if (!manager.get().loadChunksFromDb(playerUuid))
                 manager.get().createIsland(playerUuid);
-            // TODO: придумать где заспавнить игрока?
         }).join();
     }
 }

@@ -22,7 +22,7 @@ public class TeleportToAssignedIslandEvent {
         var playerWorld = player.getWorld();
         var islandWorld = Universe.get().getWorld(IslandWorldGenProvider.ID);
 
-        if (playerWorld != islandWorld) return;
+        if (!playerWorld.getName().equals(islandWorld.getName())) return;
 
         CompletableFuture.runAsync(() -> {
             var playerUuid = uuidComponent.getUuid();

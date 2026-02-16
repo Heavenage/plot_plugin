@@ -4,18 +4,13 @@ import com.heavenage.profile.utils.ConfigCodecBuilder;
 import com.hypixel.hytale.codec.Codec;
 import com.hypixel.hytale.codec.builder.BuilderCodec;
 import com.hypixel.hytale.logger.HytaleLogger;
-import com.hypixel.hytale.math.vector.Transform;
 import com.hypixel.hytale.protocol.Color;
 import com.hypixel.hytale.server.core.asset.type.environment.config.Environment;
 import com.hypixel.hytale.server.core.asset.util.ColorParseUtil;
 import com.hypixel.hytale.server.core.codec.ProtocolCodecs;
 import com.hypixel.hytale.server.core.universe.world.worldgen.*;
 import com.hypixel.hytale.server.core.universe.world.worldgen.provider.IWorldGenProvider;
-import org.jspecify.annotations.Nullable;
-
 import javax.annotation.Nonnull;
-import java.util.concurrent.CompletableFuture;
-import java.util.function.LongPredicate;
 
 public class IslandWorldGenProvider implements IWorldGenProvider {
     public static final String ID = "Island_World";

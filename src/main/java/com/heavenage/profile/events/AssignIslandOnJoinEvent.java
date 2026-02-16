@@ -8,6 +8,7 @@ import com.hypixel.hytale.server.core.event.events.player.PlayerConnectEvent;
 import java.util.concurrent.CompletableFuture;
 
 public class AssignIslandOnJoinEvent {
+    /// Выделяем остров игроку, когда он заходит в сеть
     public static void onPlayerSetup(PlayerConnectEvent event, LazyManager<IslandManager> manager){
         var playerRef = event.getPlayerRef();
 

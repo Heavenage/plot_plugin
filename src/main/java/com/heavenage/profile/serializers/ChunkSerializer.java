@@ -1,6 +1,5 @@
 package com.heavenage.profile.serializers;
 
-import com.heavenage.profile.models.ChunkCachePart;
 import com.heavenage.profile.models.SerializableGeneratedChunk;
 
 import java.io.*;

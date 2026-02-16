@@ -8,7 +8,6 @@ import com.heavenage.profile.models.IslandSlot;
 import com.heavenage.profile.models.SerializableGeneratedChunk;
 import com.heavenage.profile.providers.IslandWorldGenProvider;
 import com.heavenage.profile.serializers.ChunkSerializer;
-import com.hypixel.hytale.codec.Codec;
 import com.hypixel.hytale.codec.builder.BuilderCodec;
 import com.hypixel.hytale.component.Holder;
 import com.hypixel.hytale.component.Ref;
@@ -27,21 +26,13 @@ import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.WorldConfig;
 import com.hypixel.hytale.server.core.universe.world.chunk.WorldChunk;
 import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
-import com.hypixel.hytale.server.core.universe.world.storage.IChunkLoader;
 import com.hypixel.hytale.server.core.universe.world.storage.IChunkSaver;
 import com.hypixel.hytale.server.core.universe.world.storage.provider.DefaultChunkStorageProvider;
 import com.hypixel.hytale.server.core.universe.world.storage.provider.IChunkStorageProvider;
-import com.hypixel.hytale.server.core.universe.world.storage.provider.IndexedStorageChunkStorageProvider;
 import com.hypixel.hytale.server.core.universe.world.worldgen.*;
 import com.hypixel.hytale.server.core.universe.world.worldgen.provider.IWorldGenProvider;
 import com.hypixel.hytale.server.core.util.PrefabUtil;
 import io.ebean.Transaction;
-
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.ObjectOutputStream;
-import java.io.Serial;
-import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -63,7 +54,7 @@ public class IslandManager {
 
     private final Map<UUID, Object> playerLocks = new ConcurrentHashMap<>();
 
-    private final Map<UUID, List<ChunkCachePart>> islandStateMap = new ConcurrentHashMap<>(); // Подумать над гонкой состояний - первый чанк в списке ебланит при загрузке периодически
+    private final Map<UUID, List<ChunkCachePart>> islandStateMap = new ConcurrentHashMap<>();
     private final Map<Long, UUID> chunkToPlayer = new ConcurrentHashMap<>();
 
     private final IslandObjectPool islandObjectPool = new IslandObjectPool(10);
@@ -75,6 +66,7 @@ public class IslandManager {
         this.islandWorld = islandWorld;
     }
 
+    /// Lock для предотвращения гонки состояний для определенного игрока
     private Object getPlayerLock(UUID playerUuid){
         return playerLocks.computeIfAbsent(playerUuid, k -> new Object());
     }
@@ -87,6 +79,7 @@ public class IslandManager {
         return playerToSlot.get(playerUuid);
     }
 
+    /// Получение кэшированного чанка игрока
     public ChunkCachePart getCachedChunk(UUID playerUuid, int chunkX, int chunkZ) {
         IslandSlot slot = playerToSlot.get(playerUuid);
 
@@ -95,9 +88,6 @@ public class IslandManager {
         // Преобразуем абсолютные координаты в относительные
         int relX = chunkX - slot.getChunkX();
         int relZ = chunkZ - slot.getChunkZ();
-        logger.atWarning().log(String.format("Default (%d, %d) Relative (%d, %d)",
-                chunkX, chunkZ,
-                relX, relZ));
 
         synchronized (getPlayerLock(playerUuid)){
             List<ChunkCachePart> parts = islandStateMap.get(playerUuid);
@@ -113,6 +103,7 @@ public class IslandManager {
         return null;
     }
 
+    /// Выделение слота для острова пользователя
     public IslandSlot allocateSlot(UUID playerUuid) {
         IslandSlot slot = islandObjectPool.acquire();
         slot.setOwner(playerUuid);
@@ -123,6 +114,7 @@ public class IslandManager {
         return slot;
     }
 
+    /// Очищение данных об острове и освобождение обратно в пул
     public void releaseSlot(UUID playerUuid) {
         IslandSlot slot = playerToSlot.remove(playerUuid);
         if (slot != null) {
@@ -143,8 +135,8 @@ public class IslandManager {
         }
     }
 
+    /// Пометка чанков слота владельцем
     public void registerSlot(UUID playerUuid, IslandSlot slot) {
-        // Регистрируем все чанки слота
         for (int dx = -ISLAND_CHUNK_SIZE; dx <= ISLAND_CHUNK_SIZE; dx++) {
             for (int dz = -ISLAND_CHUNK_SIZE; dz <= ISLAND_CHUNK_SIZE; dz++) {
                 int absX = slot.getChunkX() + dx;
@@ -234,14 +226,11 @@ public class IslandManager {
         return !parts.isEmpty();
     }
 
+    /// Проверка существования локальных данных об острове игрока
     public boolean isCacheForPlayerExists(UUID playerUuid){
         synchronized (getPlayerLock(playerUuid)){
             return islandStateMap.containsKey(playerUuid) && !islandStateMap.get(playerUuid).isEmpty();
         }
-    }
-
-    public boolean isUserHaveAllocatedIsland(UUID playerUuid){
-        return playerToSlot.getOrDefault(playerUuid, null) != null;
     }
 
     /// Создание острова по умолчанию
@@ -321,6 +310,7 @@ public class IslandManager {
         });
     }
 
+    /// Выгрузка острова пользователя и последующее сохранение в БД
     public void unloadIsland(UUID playerUuid, IslandSlot slot){
         if (slot == null) return;
 

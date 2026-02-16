@@ -1,7 +1,5 @@
 package com.heavenage.profile.models;
 
-import com.hypixel.hytale.math.vector.Vector3i;
-
 import java.util.UUID;
 
 public class IslandSlot {

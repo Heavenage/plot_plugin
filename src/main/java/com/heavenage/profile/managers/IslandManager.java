@@ -361,6 +361,7 @@ public class IslandManager {
 
         worldConfig.setCanSaveChunks(false);
         worldConfig.setCanUnloadChunks(true);
+        worldConfig.setSaveNewChunks(false);
         // TODO: ограничить кол-во чанков для прогрузки
 
         // Fixed gametime

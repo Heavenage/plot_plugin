@@ -10,22 +10,25 @@ import com.hypixel.hytale.component.dependency.Dependency;
 import com.hypixel.hytale.component.dependency.RootDependency;
 import com.hypixel.hytale.component.query.Query;
 import com.hypixel.hytale.component.system.EntityEventSystem;
+import com.hypixel.hytale.logger.HytaleLogger;
+import com.hypixel.hytale.server.core.event.events.ecs.BreakBlockEvent;
 import com.hypixel.hytale.server.core.event.events.ecs.DamageBlockEvent;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import org.checkerframework.checker.nullness.compatqual.NonNullDecl;
+import org.jspecify.annotations.NonNull;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import java.util.Collections;
 import java.util.Set;
 
-/// Запрещаем ломать блоки не на своем острове
-public class BreakBlockEventSystem extends EntityEventSystem<EntityStore, DamageBlockEvent> {
+/// Запрещаем наносить урон блокам не на своем острове
+public class BreakBlockEventSystem extends EntityEventSystem<EntityStore, BreakBlockEvent> {
     private final LazyManager<IslandManager> manager;
 
     public BreakBlockEventSystem(LazyManager<IslandManager> manager) {
-        super(DamageBlockEvent.class);
+        super(BreakBlockEvent.class);
         this.manager = manager;
     }
 
@@ -34,10 +37,11 @@ public class BreakBlockEventSystem extends EntityEventSystem<EntityStore, Damage
                        @Nonnull final ArchetypeChunk<EntityStore> archetypeChunk,
                        @Nonnull final Store<EntityStore> store,
                        @Nonnull final CommandBuffer<EntityStore> commandBuffer,
-                       @Nonnull final DamageBlockEvent event) {
+                       @Nonnull final BreakBlockEvent event) {
         Ref<EntityStore> ref = archetypeChunk.getReferenceTo(index);
         PlayerRef playerRef = store.getComponent(ref, PlayerRef.getComponentType());
         var playerSlot = manager.get().getPlayerSlot(playerRef.getUuid());
+
         if (!playerSlot.containsBlock(event.getTargetBlock().getX(), event.getTargetBlock().getZ())){
             event.setCancelled(true);
         }

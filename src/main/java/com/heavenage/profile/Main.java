@@ -56,6 +56,7 @@ public class Main extends JavaPlugin {
         );
 
         // ECS Events
+        this.getEntityStoreRegistry().registerSystem(new DamageBlockEventSystem(manager));
         this.getEntityStoreRegistry().registerSystem(new BreakBlockEventSystem(manager));
         this.getEntityStoreRegistry().registerSystem(new PlaceBlockEventSystem(manager));
         this.getEntityStoreRegistry().registerSystem(new InteractEventSystem(manager));

@@ -1,11 +1,11 @@
 {
   "Group": "com.heavenage",
-  "Name": "Profile",
+  "Name": "Plots",
   "Version": "0.0.2",
-  "Description": "Description of your plugin",
+  "Description": "",
   "Authors": [
     {
-      "Name": "Qiyas",
+      "Name": "Twentieth",
       "Email": "",
       "Url": ""
     }
@@ -18,5 +18,5 @@
   "OptionalDependencies": {},
   "DisabledByDefault": false,
   "IncludesAssetPack": true,
-  "Main": "com.heavenage.profile.Main"
+  "Main": "com.heavenage.plots.Main"
 }

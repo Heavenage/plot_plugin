@@ -1,5 +1,5 @@
 plugin.group=com.heavenage
-plugin.name=Profile
+plugin.name=Plots
 plugin.version=0.0.2
 
 build.param.serverModsDir=F:/Projects/Hytale/test_server/mods

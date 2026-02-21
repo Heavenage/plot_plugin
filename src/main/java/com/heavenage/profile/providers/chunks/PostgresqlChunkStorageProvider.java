@@ -206,11 +206,8 @@ public class PostgresqlChunkStorageProvider implements IChunkStorageProvider<Pos
                 byte[] cached = cache.get(x, z);
 
                 if (cached != null) {
-                    HytaleLogger.getLogger().atWarning().log("Loading 1 (%d, %d) ", x, z); // поломанный чанк берется из кэша
                     return ByteBuffer.wrap(cached);
                 }
-
-                HytaleLogger.getLogger().atWarning().log("Loading 2 (%d, %d) ", x, z);
 
                 // 3. Ленивая загрузка из БД
                 if (!cache.isLoaded(x, z)) {
@@ -223,7 +220,6 @@ public class PostgresqlChunkStorageProvider implements IChunkStorageProvider<Pos
 
                             if (cache.isLoaded(absX, absZ)) continue;
 
-                            HytaleLogger.getLogger().atWarning().log("Loading chunk (%d, %d) ", absX, absZ);
                             cache.put(absX, absZ, part.data);
                             cache.markAsLoaded(absX, absZ);
                         }

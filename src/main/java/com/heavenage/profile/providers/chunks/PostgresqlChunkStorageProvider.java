@@ -1,10 +1,14 @@
 package com.heavenage.profile.providers.chunks;
 
+import com.heavenage.database.databases.DatabaseManager;
+import com.heavenage.database.databases.models.plots.ModelChunkCachePart;
 import com.heavenage.profile.managers.IslandManager;
+import com.heavenage.profile.managers.IslandObjectPool;
 import com.heavenage.profile.managers.LazyManager;
 import com.heavenage.profile.models.ChunkCachePart;
 import com.heavenage.profile.models.IslandSlot;
 import com.heavenage.profile.registries.LazyIslandManagerRegistry;
+import com.heavenage.profile.serializers.ByteArraySerializer;
 import com.hypixel.hytale.codec.builder.BuilderCodec;
 import com.hypixel.hytale.component.Holder;
 import com.hypixel.hytale.component.Store;
@@ -26,8 +30,10 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class PostgresqlChunkStorageProvider implements IChunkStorageProvider<PostgresqlChunkStorageProvider.DatabaseCache> {
     public static final String ID = "PostgresqlChunkStorage";
-
     public static LazyManager<IslandManager> manager;
+
+    private static final IslandObjectPool TEMP_ISLAND_POOL = new IslandObjectPool(10);
+    private static final Map<UUID, IslandSlot> TEMP_MIGRATION_SLOTS = new ConcurrentHashMap<>();
 
     public PostgresqlChunkStorageProvider(){
         manager = LazyIslandManagerRegistry.getInstance();
@@ -44,67 +50,86 @@ public class PostgresqlChunkStorageProvider implements IChunkStorageProvider<Pos
             @Nonnull Store<ChunkStore> store,
             IChunkStorageProvider<OtherData> other
     ) throws IOException {
-        // 1. Инициализируем новый кэш (пустой)
+        HytaleLogger logger = HytaleLogger.getLogger();
+        logger.atInfo().log("Starting migration to PostgreSQL");
+
         DatabaseCache newData = this.initialize(store);
 
-        // 2. Получаем старый провайдер и его данные
-        OtherData oldData = other.initialize(store);
-        IChunkLoader oldLoader = other.getLoader(oldData, store);
-
         try {
-            // 3. Загружаем все чанки из старого провайдера
-            LongSet indexes = oldLoader.getIndexes();
-            HytaleLogger logger = HytaleLogger.getLogger();
-            logger.atInfo().log("Migrating %d chunks to PostgreSQL", indexes.size());
+            // 1. Мигрируем старые данные (если есть)
+            OtherData oldData = other.initialize(store);
+            IChunkLoader oldLoader = other.getLoader(oldData, store);
+            LongSet oldIndexes = oldLoader.getIndexes();
 
-            for (long index : indexes.toLongArray()) {
+            for (long index : oldIndexes.toLongArray()) {
                 int x = ChunkUtil.xOfChunkIndex(index);
                 int z = ChunkUtil.zOfChunkIndex(index);
-
-                // Загружаем как ByteBuffer
                 Holder<ChunkStore> holder = oldLoader.loadHolder(x, z).join();
                 if (holder == null) continue;
 
-                // Сериализуем в ByteBuffer
                 BsonDocument doc = ChunkStore.REGISTRY.serialize(holder);
                 byte[] data = BsonUtil.writeToBytes(doc);
-
                 newData.put(x, z, data);
                 newData.markAsLoaded(x, z);
+            }
+            oldLoader.close();
+            other.close(oldData, store);
 
-                // Определяем владельца чанка (если это остров)
-                if (manager != null) {
-                    UUID playerUuid = manager.get().getPlayerForChunk(x, z);
-                    // TODO: пофиксить бы как-то, в идеале сравнение делать по бд сразу, т.к. getPlayerForChunk работает исключительно для игроков в сети
-                    if (playerUuid != null) {
-                        // Сохраняем в БД через IslandManager
-                        IslandSlot slot = manager.get().getPlayerSlot(playerUuid);
-                        if (slot != null) {
-                            int relX = x - slot.getChunkX();
-                            int relZ = z - slot.getChunkZ();
+            logger.atInfo().log("Migrated %d chunks from old provider", oldIndexes.size());
 
-                            // Создаём временный ChunkCachePart
-                            ChunkCachePart part = new ChunkCachePart();
-                            part.chunkX = relX;
-                            part.chunkZ = relZ;
-                            part.data = data;
+            // 2. МИГРИРУЕМ ВСЕ ЧАНКИ ИЗ БД
+            var db = DatabaseManager.GetSharedDatabase();
+            List<ModelChunkCachePart> allChunks = db.find(ModelChunkCachePart.class).findList();
+            logger.atInfo().log("Found %d chunks in database for migration", allChunks.size());
 
-                            // Сохраняем в БД
-                            List<ChunkCachePart> parts = new ArrayList<>();
-                            parts.add(part);
-                            manager.get().saveChunksToDb(playerUuid, parts);
-                        }
+            // Группируем по игроку
+            Map<UUID, List<ModelChunkCachePart>> chunksByPlayer = new HashMap<>();
+            for (ModelChunkCachePart chunk : allChunks) {
+                chunksByPlayer.computeIfAbsent(chunk.OwnerUUID, k -> new ArrayList<>()).add(chunk);
+            }
+
+            // Обрабатываем каждого игрока
+            for (Map.Entry<UUID, List<ModelChunkCachePart>> entry : chunksByPlayer.entrySet()) {
+                UUID playerUuid = entry.getKey();
+                List<ModelChunkCachePart> chunks = entry.getValue();
+
+                IslandSlot slot = TEMP_ISLAND_POOL.acquire();
+                slot.setOwner(playerUuid);
+
+                for (ModelChunkCachePart chunk : chunks) {
+                    int absX = slot.getChunkX() + chunk.X;
+                    int absZ = slot.getChunkZ() + chunk.Z;
+
+                    BsonDocument doc = BsonUtil.readFromBytes(ByteArraySerializer.deserializeFromBase64(chunk.Data));
+                    Holder<ChunkStore> holder = ChunkStore.REGISTRY.deserialize(doc);
+                    if (holder != null) {
+                        byte[] data = BsonUtil.writeToBytes(doc);
+                        newData.put(absX, absZ, data);
+                        newData.markAsLoaded(absX, absZ);
                     }
                 }
             }
 
-            logger.atInfo().log("Finished migrating %d chunks to PostgreSQL", indexes.size());
+            logger.atInfo().log("Finished migrating all chunks from database");
 
-        } finally {
-            other.close(oldData, store);
+            // 3. ОЧИЩАЕМ ВРЕМЕННЫЕ СЛОТЫ ПОСЛЕ МИГРАЦИИ
+            for(var user : TEMP_MIGRATION_SLOTS.keySet()){
+                TEMP_ISLAND_POOL.release(TEMP_MIGRATION_SLOTS.get(user));
+                TEMP_MIGRATION_SLOTS.remove(user);
+            }
+
+            return newData;
+
+        } catch (Exception e) {
+            logger.atSevere().withCause(e).log("Failed to migrate chunks to PostgreSQL");
+
+            for(var user : TEMP_MIGRATION_SLOTS.keySet()){
+                TEMP_ISLAND_POOL.release(TEMP_MIGRATION_SLOTS.get(user));
+                TEMP_MIGRATION_SLOTS.remove(user);
+            }
+
+            throw new IOException("Migration failed", e);
         }
-
-        return newData;
     }
 
     @Override

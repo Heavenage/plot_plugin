@@ -5,14 +5,11 @@ import com.heavenage.database.databases.models.plots.ModelChunkCachePart;
 import com.heavenage.database.databases.models.plots.QueryModelChunkCachePart;
 import com.heavenage.profile.models.ChunkCachePart;
 import com.heavenage.profile.models.IslandSlot;
-import com.heavenage.profile.models.SerializableGeneratedChunk;
 import com.heavenage.profile.providers.IslandWorldGenProvider;
-import com.heavenage.profile.serializers.ChunkSerializer;
+import com.heavenage.profile.providers.chunks.PostgresqlChunkStorageProvider;
+import com.heavenage.profile.serializers.ByteArraySerializer;
 import com.hypixel.hytale.codec.builder.BuilderCodec;
-import com.hypixel.hytale.component.Holder;
-import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.RemoveReason;
-import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.logger.HytaleLogger;
 import com.hypixel.hytale.math.util.ChunkUtil;
 import com.hypixel.hytale.math.vector.Vector3i;
@@ -24,21 +21,21 @@ import com.hypixel.hytale.server.core.prefab.selection.standard.BlockSelection;
 import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.WorldConfig;
-import com.hypixel.hytale.server.core.universe.world.chunk.WorldChunk;
 import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
+import com.hypixel.hytale.server.core.universe.world.storage.IChunkLoader;
 import com.hypixel.hytale.server.core.universe.world.storage.IChunkSaver;
-import com.hypixel.hytale.server.core.universe.world.storage.provider.DefaultChunkStorageProvider;
 import com.hypixel.hytale.server.core.universe.world.storage.provider.IChunkStorageProvider;
 import com.hypixel.hytale.server.core.universe.world.worldgen.*;
 import com.hypixel.hytale.server.core.universe.world.worldgen.provider.IWorldGenProvider;
 import com.hypixel.hytale.server.core.util.PrefabUtil;
 import io.ebean.Transaction;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -51,6 +48,7 @@ public class IslandManager {
     private static final Integer ISLAND_CHUNK_SIZE = 2;
 
     private static final HytaleLogger logger = HytaleLogger.getLogger();
+    private static final Logger log = LoggerFactory.getLogger(IslandManager.class);
 
     private final Map<UUID, Object> playerLocks = new ConcurrentHashMap<>();
 
@@ -75,32 +73,17 @@ public class IslandManager {
         return chunkToPlayer.get(ChunkUtil.indexChunk(chunkX, chunkZ));
     }
 
+    public List<ChunkCachePart> getPlayerChunks(UUID playerUuid){
+        return islandStateMap.get(playerUuid);
+    }
+
     public IslandSlot getPlayerSlot(UUID playerUuid){
         return playerToSlot.get(playerUuid);
     }
 
-    /// Получение кэшированного чанка игрока
-    public ChunkCachePart getCachedChunk(UUID playerUuid, int chunkX, int chunkZ) {
-        IslandSlot slot = playerToSlot.get(playerUuid);
-
-        if (slot == null) return null;
-
-        // Преобразуем абсолютные координаты в относительные
-        int relX = chunkX - slot.getChunkX();
-        int relZ = chunkZ - slot.getChunkZ();
-
-        synchronized (getPlayerLock(playerUuid)){
-            List<ChunkCachePart> parts = islandStateMap.get(playerUuid);
-            if (parts != null) {
-                for (ChunkCachePart part : parts) {
-                    if (part.chunkX == relX && part.chunkZ == relZ) {
-                        return part;
-                    }
-                }
-            }
-        }
-
-        return null;
+    public boolean isChunkBelongsToPlayer(int chunkX, int chunkZ) {
+        UUID player = chunkToPlayer.get(ChunkUtil.indexChunk(chunkX, chunkZ));
+        return player != null;
     }
 
     /// Выделение слота для острова пользователя
@@ -157,8 +140,7 @@ public class IslandManager {
         try (Transaction t = db.beginTransaction()) {
 
             for (var part : parts){
-                part.serializableChunk = new SerializableGeneratedChunk(part.generatedChunk);
-                String serializedData = ChunkSerializer.serializeToBase64(part.serializableChunk);
+                String serializedData = ByteArraySerializer.serializeToBase64(part.data);
 
                 int updated = db.update(ModelChunkCachePart.class)
                         .set("chunk_data", serializedData)
@@ -188,7 +170,7 @@ public class IslandManager {
     }
 
     /// Загрузка острова игрока из БД
-    public boolean loadChunksFromDb(UUID playerUuid) {
+    public List<ChunkCachePart> loadChunksFromDb(UUID playerUuid) {
         var db = DatabaseManager.GetSharedDatabase();
         logger.atWarning().log(String.format(
                 "Loading chunks for player %s", playerUuid
@@ -207,8 +189,7 @@ public class IslandManager {
                     ChunkCachePart part = new ChunkCachePart();
                     part.chunkX = entity.X;
                     part.chunkZ = entity.Z;
-                    part.serializableChunk = ChunkSerializer.deserializeFromBase64(entity.Data);
-//                    part.ensureGeneratedChunk();
+                    part.data = ByteArraySerializer.deserializeFromBase64(entity.Data);
                     parts.add(part);
                 } catch (Exception e) {
                     logger.atSevere().withCause(e).log("Failed to deserialize chunk");
@@ -223,7 +204,7 @@ public class IslandManager {
         logger.atWarning().log(String.format(
                 "Loading chunks for player %s completed!", playerUuid
         ));
-        return !parts.isEmpty();
+        return parts;
     }
 
     /// Проверка существования локальных данных об острове игрока
@@ -231,6 +212,18 @@ public class IslandManager {
         synchronized (getPlayerLock(playerUuid)){
             return islandStateMap.containsKey(playerUuid) && !islandStateMap.get(playerUuid).isEmpty();
         }
+    }
+
+    private ByteBuffer getChunkBufferSync(int chunkX, int chunkZ) {
+        try {
+            IChunkLoader loader = islandWorld.getChunkStore().getLoader();
+            if (loader instanceof PostgresqlChunkStorageProvider.DatabaseChunkLoader indexedLoader) {
+                return indexedLoader.loadBuffer(chunkX, chunkZ).get();
+            }
+        } catch (Exception e) {
+            logger.atWarning().withCause(e).log("Failed to get chunk buffer");
+        }
+        return null;
     }
 
     /// Создание острова по умолчанию
@@ -292,14 +285,14 @@ public class IslandManager {
                     int chunkX = slot.getChunkX() + dx;
                     int chunkZ = slot.getChunkZ() + dz;
 
-                    GeneratedChunk chunk = getChunkColumnForCache(chunkX, chunkZ);
                     ChunkCachePart part = new ChunkCachePart();
 
-                    part.generatedChunk = chunk;
+                    var data= getChunkBufferSync(chunkX, chunkZ);
+                    if (data == null) continue;
+                    part.data = data.array();
                     part.chunkX = dx;
                     part.chunkZ = dz;
                     parts.add(part);
-
                 }
             }
 
@@ -316,7 +309,6 @@ public class IslandManager {
 
         CompletableFuture.runAsync(() -> {
             List<ChunkCachePart> parts = new ArrayList<>();
-
             for (int dx = -ISLAND_CHUNK_SIZE; dx <= ISLAND_CHUNK_SIZE; dx++) {
                 for (int dz = -ISLAND_CHUNK_SIZE; dz <= ISLAND_CHUNK_SIZE; dz++) {
                     // dx, dz - относительные координаты острова
@@ -325,11 +317,15 @@ public class IslandManager {
 
                     int chunkX = slot.getChunkX() + dx;
                     int chunkZ = slot.getChunkZ() + dz;
-
-                    GeneratedChunk chunk = getChunkColumnForCache(chunkX, chunkZ);
                     ChunkCachePart part = new ChunkCachePart();
 
-                    part.generatedChunk = chunk;
+                    var data= getChunkBufferSync(chunkX, chunkZ);
+
+                    if (data == null){
+                        logger.atWarning().log(String.format("Chunk buffer is null for (%d, %d)", chunkX, chunkZ));
+                        continue;
+                    }
+                    part.data = data.array();
                     part.chunkX = dx;
                     part.chunkZ = dz;
                     parts.add(part);
@@ -354,14 +350,13 @@ public class IslandManager {
         BuilderCodec<? extends IWorldGenProvider> worldGenProviderCodec = (BuilderCodec) IWorldGenProvider.CODEC.getCodecFor(WORLD_ID);
         IWorldGenProvider worldGenProvider = (IWorldGenProvider) worldGenProviderCodec.getDefaultValue();
         worldConfig.setWorldGenProvider(worldGenProvider);
-
-        BuilderCodec<? extends IChunkStorageProvider> chunkStorageProviderCodec = (BuilderCodec) IChunkStorageProvider.CODEC.getCodecFor(DefaultChunkStorageProvider.ID);
+        BuilderCodec<? extends IChunkStorageProvider> chunkStorageProviderCodec = (BuilderCodec) IChunkStorageProvider.CODEC.getCodecFor(PostgresqlChunkStorageProvider.ID);
         IChunkStorageProvider chunkStorageProvider = (IChunkStorageProvider) chunkStorageProviderCodec.getDefaultValue();
         worldConfig.setChunkStorageProvider(chunkStorageProvider);
 
-        worldConfig.setCanSaveChunks(false);
+        worldConfig.setCanSaveChunks(true);
         worldConfig.setCanUnloadChunks(true);
-        worldConfig.setSaveNewChunks(false);
+        worldConfig.setSaveNewChunks(true);
         // TODO: ограничить кол-во чанков для прогрузки
 
         // Fixed gametime
@@ -405,58 +400,5 @@ public class IslandManager {
             }
         }
 
-    }
-
-    /// Возвращает GeneratedChunk для кэширования
-    /// chunkX - обычная координата X
-    /// chunkZ - обычная координата Z
-    private GeneratedChunk getChunkColumnForCache(int chunkX, int chunkZ){
-        ChunkStore chunkStore = islandWorld.getChunkStore();
-        long indexChunk = ChunkUtil.indexChunkFromBlock(chunkX << 5, chunkZ << 5);
-
-        GeneratedBlockChunk generatedBlockChunk = new GeneratedBlockChunk(indexChunk, chunkX, chunkZ);
-        GeneratedBlockStateChunk generatedBlockStateChunk = new GeneratedBlockStateChunk();
-
-        Ref<ChunkStore> chunkRef = chunkStore.getChunkReference(indexChunk);
-        Store<ChunkStore> store = chunkRef.getStore();
-
-        var k = 0;
-
-        if (chunkRef != null && store != null) {
-            WorldChunk worldChunkComponent = (WorldChunk)store.getComponent(chunkRef, WorldChunk.getComponentType());
-            var blockChunk = worldChunkComponent.getBlockChunk();
-
-            for (int x = 0; x < 32; x++) {
-                for (int z = 0; z < 32; z++) {
-                    var tint = blockChunk.getTint(x, z);
-                    generatedBlockChunk.setTint(x, z, tint);
-                    for (int y = 0; y < 320; y++){
-                        var blockId = blockChunk.getBlock(x, y, z);
-                        var envId = blockChunk.getEnvironment(x, y, z);
-                        var section = blockChunk.getSectionAtBlockY(y);
-                        var rotation = section.getRotationIndex(x, y, z);
-                        var filler = section.getFiller(x, y, z);
-
-
-                        Holder<ChunkStore> chunkStoreHolder = islandWorld.getBlockComponentHolder(x, y, z);
-                        generatedBlockStateChunk.setState(x, y, z, chunkStoreHolder); // полная хуета, но пока работает (относительно), может холдер должен быть какой-то другой?
-                        worldChunkComponent.getState(x, y, z);
-
-                        if (envId != 0) {
-                            generatedBlockChunk.setEnvironmentColumn(x, z, envId);
-                        }
-
-                        generatedBlockChunk.setBlock(x, y, z, blockId, rotation, filler);
-                    }
-                }
-            }
-        }
-
-        return new GeneratedChunk(
-                generatedBlockChunk,
-                generatedBlockStateChunk, // TODO: над пофиксить, какого-то хуя дюпает сундуки
-                new GeneratedEntityChunk(), // TODO: need to fix somehow
-                GeneratedChunk.makeSections()
-        );
     }
 }

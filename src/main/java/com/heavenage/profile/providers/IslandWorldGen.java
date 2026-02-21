@@ -1,7 +1,5 @@
 package com.heavenage.profile.providers;
 
-import com.heavenage.profile.models.ChunkCachePart;
-import com.heavenage.profile.registries.LazyIslandManagerRegistry;
 import com.hypixel.hytale.logger.HytaleLogger;
 import com.hypixel.hytale.math.util.ChunkUtil;
 import com.hypixel.hytale.math.vector.Transform;
@@ -12,7 +10,6 @@ import com.hypixel.hytale.server.core.universe.world.worldgen.*;
 import org.jspecify.annotations.Nullable;
 
 import javax.annotation.Nonnull;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.LongPredicate;
 
@@ -60,28 +57,6 @@ public class IslandWorldGen implements IWorldGen {
     public CompletableFuture<GeneratedChunk> generate(
             int seed, long index, int cx, int cz, LongPredicate stillNeeded
     ) {
-
-        var manager = LazyIslandManagerRegistry.getInstance();
-
-        if (manager == null) {
-            return createEmptyChunk(cx, cz);
-        }
-
-        UUID playerUuid = manager.get().getPlayerForChunk(cx, cz);
-
-        if (playerUuid == null) {
-            return createEmptyChunk(cx, cz);
-        }
-
-        // Игрок найден — проверяем кэш
-        if (manager.get().isCacheForPlayerExists(playerUuid)) {
-            ChunkCachePart cached = manager.get().getCachedChunk(playerUuid, cx, cz);
-            if (cached != null) {
-                cached.ensureGeneratedChunk(cx, cz);
-                return CompletableFuture.completedFuture(cached.generatedChunk);
-            }
-        }
-
         return createEmptyChunk(cx, cz);
     }
 

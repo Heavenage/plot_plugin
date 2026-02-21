@@ -7,12 +7,14 @@ import com.heavenage.profile.events.UnloadIslandOnLeaveEvent;
 import com.heavenage.profile.managers.IslandManager;
 import com.heavenage.profile.managers.LazyManager;
 import com.heavenage.profile.providers.IslandWorldGenProvider;
+import com.heavenage.profile.providers.chunks.PostgresqlChunkStorageProvider;
 import com.heavenage.profile.registries.LazyIslandManagerRegistry;
 import com.heavenage.profile.systems.events.*;
 import com.hypixel.hytale.codec.lookup.Priority;
 import com.hypixel.hytale.server.core.event.events.player.*;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
+import com.hypixel.hytale.server.core.universe.world.storage.provider.IChunkStorageProvider;
 import com.hypixel.hytale.server.core.universe.world.worldgen.provider.IWorldGenProvider;
 
 import javax.annotation.Nonnull;
@@ -38,6 +40,16 @@ public class Main extends JavaPlugin {
         );
 
         getLogger().atFinest().log(IslandWorldGenProvider.ID + " world generation registered. ");
+
+        // Register storage provider
+        IChunkStorageProvider.CODEC.register(
+                Priority.DEFAULT,
+                PostgresqlChunkStorageProvider.ID,
+                PostgresqlChunkStorageProvider.class,
+                PostgresqlChunkStorageProvider.CODEC
+        );
+
+        getLogger().atFinest().log(PostgresqlChunkStorageProvider.ID + " storage provider registered. ");
 
         // Commands
         this.getCommandRegistry().registerCommand(new IslandCommand(manager));

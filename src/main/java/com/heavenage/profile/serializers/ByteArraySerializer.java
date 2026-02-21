@@ -1,16 +1,12 @@
 package com.heavenage.profile.serializers;
 
-import com.heavenage.profile.models.SerializableGeneratedChunk;
-
 import java.io.*;
 import java.util.Base64;
 
-public class ChunkSerializer {
-
-    // Сериализация в Base64
-    public static String serializeToBase64(SerializableGeneratedChunk chunk) throws IOException {
+public class ByteArraySerializer {
+    public static String serializeToBase64(byte[] chunk) throws IOException {
         if (chunk == null) {
-            throw new IllegalArgumentException("Chunk cannot be null");
+            throw new IllegalArgumentException("Chunk bytebuffer cannot be null");
         }
 
         try (ByteArrayOutputStream baos = new ByteArrayOutputStream();
@@ -22,7 +18,7 @@ public class ChunkSerializer {
     }
 
     // Десериализация из Base64
-    public static SerializableGeneratedChunk deserializeFromBase64(String base64) throws IOException, ClassNotFoundException {
+    public static byte[] deserializeFromBase64(String base64) throws IOException, ClassNotFoundException {
         if (base64 == null || base64.isEmpty()) {
             throw new IllegalArgumentException("Base64 cannot be null or empty");
         }
@@ -30,7 +26,7 @@ public class ChunkSerializer {
         byte[] bytes = Base64.getDecoder().decode(base64);
         try (ByteArrayInputStream bais = new ByteArrayInputStream(bytes);
              ObjectInputStream ois = new ObjectInputStream(bais)) {
-            return (SerializableGeneratedChunk) ois.readObject();
+            return (byte[]) ois.readObject();
         }
     }
 }

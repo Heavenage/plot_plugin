@@ -12,9 +12,14 @@ import com.hypixel.hytale.codec.builder.BuilderCodec;
 import com.hypixel.hytale.component.RemoveReason;
 import com.hypixel.hytale.logger.HytaleLogger;
 import com.hypixel.hytale.math.util.ChunkUtil;
+import com.hypixel.hytale.math.vector.Transform;
+import com.hypixel.hytale.math.vector.Vector3d;
 import com.hypixel.hytale.math.vector.Vector3i;
 import com.hypixel.hytale.server.core.Constants;
+import com.hypixel.hytale.server.core.entity.UUIDComponent;
+import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
 import com.hypixel.hytale.server.core.modules.entity.player.ChunkTracker;
+import com.hypixel.hytale.server.core.modules.entity.teleport.Teleport;
 import com.hypixel.hytale.server.core.prefab.PrefabStore;
 import com.hypixel.hytale.server.core.prefab.selection.mask.BlockMask;
 import com.hypixel.hytale.server.core.prefab.selection.standard.BlockSelection;
@@ -337,6 +342,7 @@ public class IslandManager {
 
             saveChunksToDb(playerUuid, parts);
             releaseSlot(playerUuid);
+            kickPlayersFromIsland(playerUuid);
         }, islandWorld);
     }
 
@@ -400,5 +406,44 @@ public class IslandManager {
             }
         }
 
+    }
+
+    private void kickPlayersFromIsland(UUID ownerUuid) {
+        var slot = getPlayerSlot(ownerUuid);
+
+        // Получаем все ссылки на игроков
+        var playerRefs = islandWorld.getPlayerRefs();
+        if (playerRefs.isEmpty()) return;
+
+        for (var ref : playerRefs) {
+            // Получаем UUID игрока
+            var store = islandWorld.getEntityStore().getStore();
+            var playerRef = ref.getReference();
+
+            var playerUuid = store.getComponent(playerRef, UUIDComponent.getComponentType()).getUuid();
+            var transform = store.getComponent(playerRef, TransformComponent.getComponentType()).getTransform();
+
+            if (playerUuid == null || playerUuid.equals(ownerUuid)) {
+                continue; // владелец или неизвестный — пропускаем
+            }
+
+            // Получаем позицию игрока
+            Vector3d position = transform.getPosition();
+            if (position == null) continue;
+
+            int blockX = (int) Math.floor(position.x);
+            int blockZ = (int) Math.floor(position.z);
+
+            // Проверяем, находится ли игрок внутри острова
+            if (slot.containsBlock(blockX, blockZ)) {
+                logger.atInfo().log("Kicking non-owner player %s from island of %s", playerUuid, ownerUuid);
+
+                CompletableFuture.runAsync(() -> {
+                    var allocatedSlot = getPlayerSlot(playerUuid);
+                    Teleport teleport = Teleport.createForPlayer(islandWorld, new Transform(allocatedSlot.getChunkX() * 32, 65, allocatedSlot.getChunkZ() * 32));
+                    store.addComponent(playerRef, Teleport.getComponentType(), teleport);
+                }, islandWorld);
+            }
+        }
     }
 }

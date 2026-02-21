@@ -311,7 +311,7 @@ public class IslandManager {
     /// Выгрузка острова пользователя и последующее сохранение в БД
     public void unloadIsland(UUID playerUuid, IslandSlot slot){
         if (slot == null) return;
-
+        kickPlayersFromIsland(playerUuid);
         CompletableFuture.runAsync(() -> {
             List<ChunkCachePart> parts = new ArrayList<>();
             for (int dx = -ISLAND_CHUNK_SIZE; dx <= ISLAND_CHUNK_SIZE; dx++) {
@@ -342,7 +342,7 @@ public class IslandManager {
 
             saveChunksToDb(playerUuid, parts);
             releaseSlot(playerUuid);
-            kickPlayersFromIsland(playerUuid);
+
         }, islandWorld);
     }
 

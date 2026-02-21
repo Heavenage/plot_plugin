@@ -73,7 +73,7 @@ public class Main extends JavaPlugin {
         this.getEntityStoreRegistry().registerSystem(new PlaceBlockEventSystem(manager));
         this.getEntityStoreRegistry().registerSystem(new InteractEventSystem(manager));
         this.getEntityStoreRegistry().registerSystem(new PickupInteractEventSystem(manager));
-        this.getEntityStoreRegistry().registerSystem(new CustomDamageEventSystem(manager));
+        this.getEntityStoreRegistry().registerSystem(new DeathPreventEventSystem(manager));
     }
 
     @Override

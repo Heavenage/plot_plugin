@@ -58,7 +58,6 @@ dependencies {
     implementation files(hytaleJar)
     implementation files("${libsDir}/DatabaseApi-0.0.1.jar")
     implementation files("${libsDir}/tinymessage-2.0.0.jar")
-    implementation "curse.maven:hyui-1431415:7516306" // HyUI-0.5.2-all.jar
 }
 
 

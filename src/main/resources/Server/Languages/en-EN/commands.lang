@@ -1,1 +1,6 @@
 islands.visitIslandCommand = Visit your own island
+islands.createIslandCommand = Open create island menu
+
+island.islandAlreadyExistsWarning = You already have your own island!
+island.islandDontExistWarning = You dont have your island yet! Create new with /island create
+island.islandCreatedSuccessfully = Island successfully created! Visit it using /island visit

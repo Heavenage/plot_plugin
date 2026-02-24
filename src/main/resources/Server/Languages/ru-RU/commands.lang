@@ -1,1 +1,6 @@
 islands.visitIslandCommand = Посетить свой остров
+islands.createIslandCommand = Открыть меню создания острова
+
+island.islandAlreadyExistsWarning = У вас уже есть личный остров!
+island.islandDontExistWarning = У вас еще нет личного острова! Создайте новый с помощью /island create
+island.islandCreatedSuccessfully = Остров успешно создан! Посетите его с помощью /island visit

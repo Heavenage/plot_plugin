@@ -1,0 +1,78 @@
+$C = "../Common.ui";
+
+@DefaultLabelBackground = PatchStyle(TexturePath: "Buttons/Primary.png", VerticalBorder: 12, HorizontalBorder: 80);
+
+@SettingsButtonLabelStyle = LabelStyle(
+  Wrap: true,
+  HorizontalAlignment: Center,
+  VerticalAlignment: Center,
+  FontName: "Secondary",
+  RenderBold: true,
+  RenderUppercase: true,
+  FontSize: 15,
+);
+
+$C.@PageOverlay {
+  $C.@DecoratedContainer {
+    Anchor: (Width: 600, Height: 400);
+    #Title {
+      Group {
+        $C.@Title #IslandCreateTitle{
+          @Text = %ui.islands.islandCreatingTitle;
+        }
+      }
+    }
+    #Content {
+      Padding: (Full: 0);
+      LayoutMode: Full;
+
+      Group #IslandImage {
+        Padding: (Top: 10);
+        LayoutMode: Top;
+
+        Group #IslandSelect {
+          LayoutMode: Center;
+          Anchor: (MaxWidth: 350, Height: 25);
+          Background: @DefaultLabelBackground;
+          Label #IslandSelectLabel {
+            Text: %ui.islands.islandSelectLabel;
+            Style: @SettingsButtonLabelStyle;
+          }
+        }
+
+        Group {
+          Anchor: (Height: 280, Width: 256);
+        }
+
+        Group #Buttons{
+          Padding: (Full: 5);
+          LayoutMode: LeftCenterWrap;
+
+          $C.@TextButton #PreviousButton {
+            Anchor: (MaxWidth: 150, Height: 35);
+            Padding: (Full: 10);
+            Text: %ui.islands.islandCreatePrevious;
+            FlexWeight: 1;
+          }
+
+          $C.@TextButton #ConfirmButton {
+            Anchor: (MaxWidth: 150, Height: 35);
+            Padding: (Full: 10);
+            Text: %ui.islands.islandCreateConfirm;
+            FlexWeight: 1;
+          }
+
+          $C.@TextButton #NextButton {
+            Anchor: (MaxWidth: 150, Height: 35);
+            Padding: (Full: 10);
+            Text: %ui.islands.islandCreateNext;
+            FlexWeight: 1;
+          }
+        }
+
+      }
+    }
+  }
+}
+
+$C.@BackButton {}

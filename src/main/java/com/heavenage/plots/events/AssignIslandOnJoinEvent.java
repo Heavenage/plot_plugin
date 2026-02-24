@@ -1,6 +1,7 @@
 package com.heavenage.plots.events;
 
 import com.heavenage.plots.managers.IslandManager;
+import com.heavenage.plots.managers.IslandTemplateManager;
 import com.heavenage.plots.managers.LazyManager;
 import com.hypixel.hytale.logger.HytaleLogger;
 import com.hypixel.hytale.server.core.event.events.player.PlayerConnectEvent;
@@ -17,9 +18,7 @@ public class AssignIslandOnJoinEvent {
 
             HytaleLogger.getLogger().atWarning().log(String.format("Player connecting and allocating island: %s", playerUuid));
             manager.get().allocateSlot(playerUuid); // Аллокация слота происходит раньше, чем генерация чанков
-            if (manager.get().loadChunksFromDb(playerUuid).isEmpty())
-                manager.get().createIsland(playerUuid);
-
+            manager.get().loadChunksFromDb(playerUuid);
         }).join();
     }
 }

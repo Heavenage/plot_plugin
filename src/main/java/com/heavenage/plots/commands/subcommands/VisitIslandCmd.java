@@ -6,6 +6,7 @@ import com.heavenage.plots.providers.IslandWorldGenProvider;
 import com.hypixel.hytale.component.Ref;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.math.vector.Transform;
+import com.hypixel.hytale.server.core.Message;
 import com.hypixel.hytale.server.core.command.system.CommandContext;
 import com.hypixel.hytale.server.core.command.system.basecommands.AbstractAsyncCommand;
 import com.hypixel.hytale.server.core.entity.entities.Player;
@@ -40,6 +41,12 @@ public class VisitIslandCmd extends AbstractAsyncCommand {
         return CompletableFuture.runAsync(() -> {
             PlayerRef playerRef = store.getComponent(ref, PlayerRef.getComponentType());
             var playerUuid = playerRef.getUuid();
+
+            if (!manager.get().isCacheForPlayerExists(playerUuid)){
+                player.sendMessage(Message.translation("commands.island.islandDontExistWarning"));
+                return;
+            }
+
             var allocatedSlot = manager.get().getPlayerSlot(playerUuid);
 
             Teleport teleport = Teleport.createForPlayer(

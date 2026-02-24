@@ -1,0 +1,17 @@
+[
+  {
+    "id": 0,
+    "prefabPath": "IslandTemplates/crypt.prefab.json",
+    "previewTexture": "Pages/Islands/crypt.png"
+  },
+  {
+    "id": 1,
+    "prefabPath": "IslandTemplates/sand.prefab.json",
+    "previewTexture": "Pages/Islands/sand.png"
+  },
+  {
+    "id": 2,
+    "prefabPath": "IslandTemplates/shattered.prefab.json",
+    "previewTexture": "Pages/Islands/shattered.png"
+  }
+]

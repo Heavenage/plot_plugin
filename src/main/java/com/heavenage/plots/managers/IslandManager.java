@@ -5,6 +5,7 @@ import com.heavenage.database.databases.models.plots.ModelChunkCachePart;
 import com.heavenage.database.databases.models.plots.QueryModelChunkCachePart;
 import com.heavenage.plots.models.ChunkCachePart;
 import com.heavenage.plots.models.IslandSlot;
+import com.heavenage.plots.models.IslandTemplate;
 import com.heavenage.plots.providers.IslandWorldGenProvider;
 import com.heavenage.plots.providers.chunks.PostgresqlChunkStorageProvider;
 import com.heavenage.plots.serializers.ByteArraySerializer;
@@ -46,7 +47,6 @@ import java.util.concurrent.ConcurrentHashMap;
 public class IslandManager {
     private static final String WORLD_ID = IslandWorldGenProvider.ID;
 
-    private static final String ASSET_NAME = "Dungeon/Cursed_Crypt/Entrance/Crypt/Crypt_Entrance_001.prefab.json";
     private static final Integer ASSET_HEIGHT = 64;
 
     private static final Integer ISLAND_CHUNK_SIZE = 2;
@@ -231,14 +231,22 @@ public class IslandManager {
     }
 
     /// Создание острова по умолчанию
-    public void createIsland(UUID playerUuid){
+    public void createIsland(UUID playerUuid, IslandTemplate template){
         // -- OFFSET MAP FILLING -- //
         var slot = playerToSlot.get(playerUuid);
 
-        logger.atWarning().log(String.format("[ISLAND MANAGER] Creating new island for %s on (%d, %d)", playerUuid, slot.getChunkX(), slot.getChunkZ()));
+        logger.atWarning().log(
+                String.format(
+                        "[ISLAND MANAGER] Creating new island for %s on (%d, %d) using template %d",
+                        playerUuid,
+                        slot.getChunkX(),
+                        slot.getChunkZ(),
+                        template.id
+                )
+        );
 
         // -- ASSET GETTING -- //
-        Path foundPath = PrefabStore.get().findAssetPrefabPath(ASSET_NAME);
+        Path foundPath = PrefabStore.get().findAssetPrefabPath(template.prefabPath);
         if (foundPath == null) return;
         BlockSelection selection = PrefabStore.get().getPrefab(foundPath);
 

@@ -11,9 +11,10 @@
     }
   ],
   "Website": "",
-  "ServerVersion": "*",
+  "ServerVersion": "2026.02.19-1a311a592",
   "Dependencies": {
-    "Zoltus:TinyMessage": "*"
+    "Zoltus:TinyMessage": "*",
+    "Hytale:AssetModule": "*"
   },
   "OptionalDependencies": {},
   "DisabledByDefault": false,

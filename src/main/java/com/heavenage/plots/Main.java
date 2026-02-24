@@ -5,15 +5,22 @@ import com.heavenage.plots.events.AssignIslandOnJoinEvent;
 import com.heavenage.plots.events.TeleportToAssignedIslandEvent;
 import com.heavenage.plots.events.UnloadIslandOnLeaveEvent;
 import com.heavenage.plots.managers.IslandManager;
+import com.heavenage.plots.managers.IslandTemplateManager;
 import com.heavenage.plots.managers.LazyManager;
 import com.heavenage.plots.providers.IslandWorldGenProvider;
 import com.heavenage.plots.providers.chunks.PostgresqlChunkStorageProvider;
 import com.heavenage.plots.registries.LazyIslandManagerRegistry;
 import com.heavenage.plots.systems.events.*;
 import com.hypixel.hytale.codec.lookup.Priority;
+import com.hypixel.hytale.protocol.packets.asseteditor.AssetEditorActivateButton;
+import com.hypixel.hytale.protocol.packets.asseteditor.AssetEditorAsset;
+import com.hypixel.hytale.protocol.packets.asseteditor.AssetEditorCreateAsset;
+import com.hypixel.hytale.server.core.asset.AssetModule;
+import com.hypixel.hytale.server.core.asset.monitor.AssetMonitor;
 import com.hypixel.hytale.server.core.event.events.player.*;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
+import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.storage.provider.IChunkStorageProvider;
 import com.hypixel.hytale.server.core.universe.world.worldgen.provider.IWorldGenProvider;
 
@@ -28,7 +35,6 @@ public class Main extends JavaPlugin {
 
     @Override
     protected void setup() {
-
         LazyIslandManagerRegistry.setInstance(manager);
 
         // Register island worldgen provider
@@ -85,6 +91,8 @@ public class Main extends JavaPlugin {
             }
             manager.init(new IslandManager(world));
         });
+
+        IslandTemplateManager.loadTemplates();
     }
 
     @Override

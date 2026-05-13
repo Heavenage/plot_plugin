@@ -52,7 +52,6 @@ public class IslandManager {
     private static final Integer ISLAND_CHUNK_SIZE = 2;
 
     private static final HytaleLogger logger = HytaleLogger.getLogger();
-    private static final Logger log = LoggerFactory.getLogger(IslandManager.class);
 
     private final Map<UUID, Object> playerLocks = new ConcurrentHashMap<>();
 

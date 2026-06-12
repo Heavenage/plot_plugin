@@ -30,11 +30,11 @@ public class VisitIslandCmd extends AbstractAsyncCommand {
 
     @Override
     protected @NonNull CompletableFuture<Void> executeAsync(@NonNull CommandContext commandContext) {
-        if (!(commandContext.sender() instanceof Player player))
+        if (!commandContext.isPlayer())
             return CompletableFuture.completedFuture(null);
 
-        Ref<EntityStore> ref = player.getReference();
-        Store<EntityStore> store = ref.getStore();
+        var ref = commandContext.senderAsPlayerRef();
+        var store = ref.getStore();
         var currentWorld = store.getExternalData().getWorld();
         var targetWorld = Universe.get().getWorld(IslandWorldGenProvider.ID);
 
@@ -43,7 +43,7 @@ public class VisitIslandCmd extends AbstractAsyncCommand {
             var playerUuid = playerRef.getUuid();
 
             if (!manager.get().isCacheForPlayerExists(playerUuid)){
-                player.sendMessage(Message.translation("commands.island.islandDontExistWarning"));
+                playerRef.sendMessage(Message.translation("commands.island.islandDontExistWarning"));
                 return;
             }
 

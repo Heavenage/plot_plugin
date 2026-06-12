@@ -12,6 +12,8 @@ import com.hypixel.hytale.component.query.Query;
 import com.hypixel.hytale.component.system.EntityEventSystem;
 import com.hypixel.hytale.server.core.event.events.ecs.PlaceBlockEvent;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
+import com.hypixel.hytale.server.core.universe.Universe;
+import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import org.checkerframework.checker.nullness.compatqual.NonNullDecl;
 
@@ -39,8 +41,11 @@ public class PlaceBlockEventSystem extends EntityEventSystem<EntityStore, PlaceB
         Ref<EntityStore> ref = archetypeChunk.getReferenceTo(index);
         PlayerRef playerRef = store.getComponent(ref, PlayerRef.getComponentType());
         var playerSlot = manager.get().getPlayerSlot(playerRef.getUuid());
-        if (!playerSlot.containsBlock(event.getTargetBlock().getX(), event.getTargetBlock().getZ())){
-            event.setCancelled(true);
+        World currentWorld = Universe.get().getWorld(playerRef.getWorldUuid());
+
+        if (!playerSlot.containsBlock(event.getTargetBlock().x, event.getTargetBlock().z)){
+            if (currentWorld.getName().equals("Island_World") || currentWorld.getName().equals("default")) //
+                event.setCancelled(true);
         }
     }
 

@@ -1,9 +1,7 @@
 package com.heavenage.plots;
 
 import com.heavenage.plots.commands.IslandCommand;
-import com.heavenage.plots.events.AssignIslandOnJoinEvent;
-import com.heavenage.plots.events.TeleportToAssignedIslandEvent;
-import com.heavenage.plots.events.UnloadIslandOnLeaveEvent;
+import com.heavenage.plots.events.*;
 import com.heavenage.plots.managers.IslandManager;
 import com.heavenage.plots.managers.IslandTemplateManager;
 import com.heavenage.plots.managers.LazyManager;
@@ -63,6 +61,10 @@ public class Main extends JavaPlugin {
         // Events
         this.getEventRegistry().registerGlobal(PlayerConnectEvent.class,
                 event -> AssignIslandOnJoinEvent.onPlayerSetup(event, manager)
+        );
+
+        this.getEventRegistry().registerGlobal(PlayerReadyEvent.class,
+                event -> AssignMinionsOnIslandReadyEvent.onPlayerReady(event)
         );
 
         this.getEventRegistry().registerGlobal(PlayerDisconnectEvent.class,

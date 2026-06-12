@@ -60,7 +60,7 @@ public class DeathPreventEventSystem extends EntityTickingSystem<EntityStore> {
         TransformComponent transformComponent = store.getComponent(ref, TransformComponent.getComponentType());
 
         if (playerRef != null) {
-            if (transformComponent.getTransform().getPosition().getY() > 0) return;
+            if (transformComponent.getTransform().getPosition().y > 0) return;
 
             CompletableFuture.runAsync(() -> {
                 var allocatedSlot = manager.get().getPlayerSlot(playerUuid);

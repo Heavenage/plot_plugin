@@ -58,6 +58,7 @@ dependencies {
     implementation files(hytaleJar)
     implementation files("${libsDir}/DatabaseApi-0.0.1.jar")
     implementation files("${libsDir}/tinymessage-2.0.0.jar")
+    implementation files("${libsDir}/Minions-0.0.1.jar")
 }
 
 

@@ -26,18 +26,19 @@ public class CreateIslandCmd extends AbstractAsyncCommand {
 
     @Override
     protected @NonNull CompletableFuture<Void> executeAsync(@NonNull CommandContext commandContext) {
-        if (!(commandContext.sender() instanceof Player player))
+        if (!commandContext.isPlayer())
             return CompletableFuture.completedFuture(null);
 
-        Ref<EntityStore> ref = player.getReference();
-        Store<EntityStore> store = ref.getStore();
-
+        var ref = commandContext.senderAsPlayerRef();
+        var store = ref.getStore();
         var currentWorld = store.getExternalData().getWorld();
 
         return CompletableFuture.runAsync(() -> {
             PlayerRef playerRef = store.getComponent(ref, PlayerRef.getComponentType());
+            Player player = store.getComponent(ref, Player.getComponentType());
+
             if (manager.get().isCacheForPlayerExists(playerRef.getUuid())) {
-                player.sendMessage(Message.translation("commands.island.islandAlreadyExistsWarning"));
+                playerRef.sendMessage(Message.translation("commands.island.islandAlreadyExistsWarning"));
                 return;
             }
 

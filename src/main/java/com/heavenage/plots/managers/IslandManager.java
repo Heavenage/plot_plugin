@@ -3,6 +3,7 @@ package com.heavenage.plots.managers;
 import com.heavenage.database.databases.DatabaseManager;
 import com.heavenage.database.databases.models.plots.ModelChunkCachePart;
 import com.heavenage.database.databases.models.plots.QueryModelChunkCachePart;
+import com.heavenage.minions.MinionApi;
 import com.heavenage.plots.models.ChunkCachePart;
 import com.heavenage.plots.models.IslandSlot;
 import com.heavenage.plots.models.IslandTemplate;
@@ -10,12 +11,12 @@ import com.heavenage.plots.providers.IslandWorldGenProvider;
 import com.heavenage.plots.providers.chunks.PostgresqlChunkStorageProvider;
 import com.heavenage.plots.serializers.ByteArraySerializer;
 import com.hypixel.hytale.codec.builder.BuilderCodec;
+import com.hypixel.hytale.component.Holder;
 import com.hypixel.hytale.component.RemoveReason;
+import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.logger.HytaleLogger;
 import com.hypixel.hytale.math.util.ChunkUtil;
 import com.hypixel.hytale.math.vector.Transform;
-import com.hypixel.hytale.math.vector.Vector3d;
-import com.hypixel.hytale.math.vector.Vector3i;
 import com.hypixel.hytale.server.core.Constants;
 import com.hypixel.hytale.server.core.entity.UUIDComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
@@ -27,13 +28,13 @@ import com.hypixel.hytale.server.core.prefab.selection.standard.BlockSelection;
 import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.WorldConfig;
-import com.hypixel.hytale.server.core.universe.world.storage.ChunkStore;
-import com.hypixel.hytale.server.core.universe.world.storage.IChunkLoader;
-import com.hypixel.hytale.server.core.universe.world.storage.IChunkSaver;
+import com.hypixel.hytale.server.core.universe.world.storage.*;
 import com.hypixel.hytale.server.core.universe.world.storage.provider.IChunkStorageProvider;
 import com.hypixel.hytale.server.core.universe.world.worldgen.provider.IWorldGenProvider;
 import com.hypixel.hytale.server.core.util.PrefabUtil;
 import io.ebean.Transaction;
+import org.joml.Vector3d;
+import org.joml.Vector3i;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -279,7 +280,7 @@ public class IslandManager {
             int prefabId = PrefabUtil.getNextPrefabId();
             selectionToPlace.setPrefabId(prefabId);
 
-            BlockSelection before = selectionToPlace.place(null, islandWorld, Vector3i.ZERO, (BlockMask)null);
+            BlockSelection before = selectionToPlace.place(null, islandWorld, new Vector3i(0, 0, 0), (BlockMask)null);
             before.setSelectionArea(pasteMin, pasteMax);
             selectionToPlace.setPrefabId(-1);
             selectionToPlace.setPosition(0, 0, 0);
@@ -318,6 +319,7 @@ public class IslandManager {
     public void unloadIsland(UUID playerUuid, IslandSlot slot){
         if (slot == null) return;
         kickPlayersFromIsland(playerUuid);
+
         CompletableFuture.runAsync(() -> {
             List<ChunkCachePart> parts = new ArrayList<>();
             for (int dx = -ISLAND_CHUNK_SIZE; dx <= ISLAND_CHUNK_SIZE; dx++) {

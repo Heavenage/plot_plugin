@@ -10,8 +10,11 @@ import com.hypixel.hytale.component.dependency.Dependency;
 import com.hypixel.hytale.component.dependency.RootDependency;
 import com.hypixel.hytale.component.query.Query;
 import com.hypixel.hytale.component.system.EntityEventSystem;
+import com.hypixel.hytale.server.core.Message;
 import com.hypixel.hytale.server.core.event.events.ecs.UseBlockEvent;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
+import com.hypixel.hytale.server.core.universe.Universe;
+import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import org.checkerframework.checker.nullness.compatqual.NonNullDecl;
 
@@ -38,11 +41,13 @@ public class InteractEventSystem extends EntityEventSystem<EntityStore, UseBlock
             @Nonnull final UseBlockEvent.Pre event) {
         Ref<EntityStore> ref = archetypeChunk.getReferenceTo(index);
         PlayerRef playerRef = store.getComponent(ref, PlayerRef.getComponentType());
+        World currentWorld = Universe.get().getWorld(playerRef.getWorldUuid());
 
         var playerSlot = manager.get().getPlayerSlot(playerRef.getUuid());
 
-        if (!playerSlot.containsBlock(event.getTargetBlock().getX(), event.getTargetBlock().getZ())){
-            event.setCancelled(true);
+        if (!playerSlot.containsBlock(event.getTargetBlock().x, event.getTargetBlock().z)){
+            if (currentWorld.getName().equals("Island_World") || currentWorld.getName().equals("default")) //
+                event.setCancelled(true);
         }
     }
 

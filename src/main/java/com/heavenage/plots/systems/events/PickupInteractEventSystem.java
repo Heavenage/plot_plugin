@@ -40,7 +40,7 @@ public class PickupInteractEventSystem extends EntityEventSystem<EntityStore, In
 
         PlayerRef playerRef = store.getComponent(ref, PlayerRef.getComponentType());
         var playerSlot = manager.get().getPlayerSlot(playerRef.getUuid());
-        if (!playerSlot.containsBlock((int) playerRef.getTransform().getPosition().getX(), (int) playerRef.getTransform().getPosition().getZ())){
+        if (!playerSlot.containsBlock((int) playerRef.getTransform().getPosition().x, (int) playerRef.getTransform().getPosition().z)){
             event.setCancelled(true);
         }
     }

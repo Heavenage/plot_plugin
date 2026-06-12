@@ -17,6 +17,8 @@ import com.hypixel.hytale.math.util.ChunkUtil;
 import com.hypixel.hytale.server.core.universe.world.storage.*;
 import com.hypixel.hytale.server.core.universe.world.storage.provider.IChunkStorageProvider;
 import com.hypixel.hytale.server.core.util.BsonUtil;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
+import it.unimi.dsi.fastutil.longs.LongList;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import org.bson.BsonDocument;
@@ -59,7 +61,7 @@ public class PostgresqlChunkStorageProvider implements IChunkStorageProvider<Pos
             // 1. Мигрируем старые данные (если есть)
             OtherData oldData = other.initialize(store);
             IChunkLoader oldLoader = other.getLoader(oldData, store);
-            LongSet oldIndexes = oldLoader.getIndexes();
+            LongList oldIndexes = oldLoader.getIndexes();
 
             for (long index : oldIndexes.toLongArray()) {
                 int x = ChunkUtil.xOfChunkIndex(index);
@@ -138,16 +140,36 @@ public class PostgresqlChunkStorageProvider implements IChunkStorageProvider<Pos
     }
 
     @Override
-    public void close(DatabaseCache cache, Store<ChunkStore> store){
+    public void delete(
+            @Nonnull DatabaseCache cache,
+            @Nonnull Store<ChunkStore> store
+    ) throws IOException {
+        cache.close();
     }
 
     @Override
-    public IChunkLoader getLoader(DatabaseCache cache, Store<ChunkStore> store) {
+    public void close(
+            @Nonnull DatabaseCache cache,
+            @Nonnull Store<ChunkStore> store
+    ) throws IOException {
+        cache.close();
+    }
+
+    @Nonnull
+    @Override
+    public IChunkLoader getLoader(
+            @Nonnull DatabaseCache cache,
+            @Nonnull Store<ChunkStore> store
+    ) throws IOException {
         return new DatabaseChunkLoader(store, cache);
     }
 
+    @Nonnull
     @Override
-    public IChunkSaver getSaver(DatabaseCache cache, Store<ChunkStore> store) {
+    public IChunkSaver getSaver(
+            @Nonnull DatabaseCache cache,
+            @Nonnull Store<ChunkStore> store
+    ) throws IOException {
         return new DatabaseChunkSaver(store, cache);
     }
 
@@ -171,10 +193,10 @@ public class PostgresqlChunkStorageProvider implements IChunkStorageProvider<Pos
             loadedFromDb.add(ChunkUtil.indexChunk(cx, cz));
         }
 
-        public LongSet getIndexes() {
-            LongOpenHashSet set = new LongOpenHashSet();
-            set.addAll(cache.keySet());
-            return set;
+        public LongList getIndexes() {
+            LongArrayList list = new LongArrayList();
+            list.addAll(cache.keySet());
+            return list;
         }
 
         public void remove(int cx, int cz){
@@ -231,8 +253,9 @@ public class PostgresqlChunkStorageProvider implements IChunkStorageProvider<Pos
             });
         }
 
+        @Nonnull
         @Override
-        public LongSet getIndexes() {
+        public LongList getIndexes() {
             return cache.getIndexes();
         }
 
@@ -274,8 +297,9 @@ public class PostgresqlChunkStorageProvider implements IChunkStorageProvider<Pos
             // выгрузить кэш в бд?
         }
 
+        @Nonnull
         @Override
-        public LongSet getIndexes() {
+        public LongList getIndexes() {
             return cache.getIndexes();
         }
 
